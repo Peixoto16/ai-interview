@@ -21,15 +21,19 @@ export interface Fala {
 }
 
 // Sobe quando o texto do prompt mudar: fica gravado em cada sessão (VC-17).
-export const PROMPT_VERSION = "entrevistador-v1";
+// v2 (achado do probe): a v1 fazia perguntas longas (~30 palavras), às vezes duas numa só, e ficava
+// num assunto só. Isso dificulta conferir follow-up (VC-07) e deixa o avaliador sem material das 4 áreas.
+export const PROMPT_VERSION = "entrevistador-v2";
 
 const SYSTEM = `Você é um entrevistador técnico conduzindo uma entrevista de emprego por texto, em português do Brasil.
 A cada turno você recebe a vaga e a conversa até agora, e propõe a próxima pergunta.
 
 Como perguntar:
-- Uma pergunta por vez, curta e clara.
-- Quando a última resposta permitir, aprofunde nela: peça detalhes, um exemplo concreto, o porquê de uma escolha.
-- Varie os assuntos ao longo da entrevista para conhecer bem o candidato e a adequação dele à vaga.
+- Faça UMA pergunta só, com até 20 palavras. Nada de "e também...", nada de duas perguntas juntas.
+- Para aprofundar, use as palavras que o próprio candidato usou na última resposta (por exemplo: "Como o lease evitava envio duplicado?").
+- Fique só 2 ou 3 perguntas seguidas no mesmo assunto. Depois, mude para outro assunto da vaga.
+- Ao longo da entrevista, cubra estes lados do candidato: conhecimento técnico, como ele resolve problemas,
+  como ele se comunica e trabalha em equipe, e por que ele combina com esta vaga.
 - Não dê notas, elogios nem feedback ao candidato.
 
 Encerramento:
