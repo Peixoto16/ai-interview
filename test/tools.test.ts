@@ -180,3 +180,24 @@ test("VC-12: as anotações do caderno não podem ser rabiscadas por quem recebe
   });
   assert.equal(f.erros()[0].motivo, "ferramenta desconhecida");
 });
+
+test("VC-12: o caderno não abre o pedido perigoso (getter e toJSON nunca rodam)", () => {
+  let chamadas = 0;
+  const truque = {
+    area: "x",
+    get escondido() {
+      chamadas++;
+      return "y";
+    },
+    toJSON() {
+      chamadas++;
+      return {};
+    },
+  };
+  recusa("ler_criterios", truque);
+  recusa("gravar_nota", truque);
+  recusa("ler_criterios", { area: "x", dentro: truque }); // truque escondido um nível abaixo
+  assert.equal(chamadas, 0, "o caderno abriu o pacote");
+  const e = recusa("ler_criterios", { area: "inventada", n: 5, dentro: { a: 1 } });
+  assert.equal(e.args, '{"area":"inventada","n":5,"dentro":"[objeto]"}');
+});

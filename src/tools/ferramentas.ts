@@ -55,14 +55,30 @@ function congelar<T>(o: T): T {
 
 // O caderno guarda o pedido como texto curto. Pedido circular ou com BigInt não quebra o caderno,
 // e pedido gigante não enche a memória: no máximo 200 caracteres.
+// O caderno descreve o pedido OLHANDO POR FORA: usa a cópia limpa (copiarPedido, que não roda getter),
+// mostra só texto, número, sim/não e nulo, e tudo que poderia esconder truque vira "[objeto]",
+// sem abrir. Assim nenhum getter ou toJSON do pedido roda na hora de anotar.
+function simples(v: unknown): unknown {
+  if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+  if (typeof v === "number") return Number.isFinite(v) ? v : String(v);
+  if (typeof v === "object" || typeof v === "function") return "[objeto]";
+  return `[${typeof v}]`; // bigint, symbol, undefined
+}
+
 function emTextoSeguro(args: unknown): string {
-  let texto: string;
+  let descricao: unknown;
   try {
-    texto = JSON.stringify(args) ?? String(args);
+    if (args === null || (typeof args !== "object" && typeof args !== "function")) descricao = simples(args);
+    else if (Array.isArray(args)) descricao = "[lista]"; // Array.isArray pode lançar com Proxy revogado
+    else {
+      const copia = copiarPedido(args);
+      descricao =
+        typeof copia === "string" ? "[argumentos ilegíveis]" : Object.fromEntries(Object.entries(copia).map(([k, v]) => [k, simples(v)]));
+    }
   } catch {
-    texto = "[não serializável]";
+    descricao = "[argumentos ilegíveis]";
   }
-  return texto.slice(0, 200);
+  return (JSON.stringify(descricao) ?? String(descricao)).slice(0, 200);
 }
 
 // Tira uma cópia LIMPA do pedido antes de conferir qualquer coisa. Assim a conferência e a ferramenta
