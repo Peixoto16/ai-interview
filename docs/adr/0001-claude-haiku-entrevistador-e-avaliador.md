@@ -18,7 +18,7 @@ O harness decide tudo: portão, follow-up, bandeiras e nota final. Saída de IA 
 1. **Modelo:** `claude-haiku-5-5` nas duas IAs, o mais barato. Ele pode ser trocado por `AI_INTERVIEW_MODEL`.
 2. **Formato:** JSON garantido pela API (`output_config.format` com `json_schema`) e `effort: "low"`. Mesmo assim, o código confere tudo de novo (`parseProposal`, `parseAvaliacao` e `parseScores`).
 3. **Sem `temperature`:** os modelos novos do Claude recusam esse parâmetro (erro 400).
-4. **Avaliador só com calibração:** a nota só sai se `evals/calibracao.json` tiver aprovação do portão (VC-13) para o **mesmo modelo e a mesma versão do pedido** (VC-20). Trocar qualquer um dos dois exige calibrar de novo, e o código impõe isso.
+4. **Avaliador só com calibração:** a nota só sai se `evals/calibracao/<modelo>__<versão>.json` tiver aprovação do portão (VC-13) para o **mesmo modelo, a mesma versão do pedido e o mesmo gabarito** (impressão digital). O modelo que **respondeu** a avaliação também tem que ser um dos que responderam na calibração, porque `claude-haiku-5-5` é um apelido (VC-20). Trocar qualquer um deles exige calibrar de novo, e o código impõe isso. Cada modelo tem o seu arquivo: calibrar outro não apaga este.
 
 ## Evidência (probe)
 
@@ -47,6 +47,8 @@ As sessões ficam em `sessoes/`, fora do git, porque contêm as respostas do can
 | role_fit | 0,83 / −0,31 | 0,82 / −0,38 | |
 
 Aprovado nas duas rodadas. As 16 chamadas foram feitas sem nenhuma falha de formato.
+
+Essas duas rodadas foram feitas no formato antigo do arquivo, que não tinha a impressão digital do gabarito. Depois da revisão do PR, a calibração passou a exigir essa impressão, então é preciso rodar `npm run calibrar` de novo e acrescentar a 3ª rodada aqui.
 
 ## Alternativas consideradas
 

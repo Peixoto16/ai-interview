@@ -3,12 +3,36 @@
 // `calibrar`: a IA avaliadora corrige as entrevistas do gabarito, e a régua da Fase 4
 // (`agreementReport` + `releaseGate`) diz se ela concorda com o humano. Qualquer falha numa
 // entrevista reprova (na dúvida, não confia).
-// `podeDarNota`: só libera a nota se existe calibração APROVADA para este modelo e esta versão do pedido.
+// `podeDarNota`: só libera a nota se existe calibração APROVADA para este modelo, esta versão do pedido
+// e este gabarito. `exigirMesmoModelo`: depois da avaliação, o modelo que RESPONDEU tem que ser um dos
+// que responderam na calibração (o nome "claude-haiku-5-5" é um apelido que pode mudar por trás).
 
 import type { LlmCall } from "../llm/types.ts";
 import { agreementReport, releaseGate } from "../evals/agreement.ts";
 import type { AgreementReport, GoldenItem, JudgeInput, Scores } from "../evals/agreement.ts";
+import { createHash } from "node:crypto";
 import { avaliar } from "./avaliador.ts";
+import type { ResultadoAvaliacao } from "./avaliador.ts";
+
+// "Impressão digital" do gabarito: muda se qualquer entrevista ou nota humana mudar.
+// Assim uma aprovação antiga não vale para um gabarito diferente (por exemplo, sem as entrevistas difíceis).
+export function impressaoDoGabarito(itens: GoldenItem[]): string {
+  const conteudo = itens.map((it) => [it.id, it.vaga, it.transcricao.map((t) => [t.pergunta, t.resposta]), it.humano]);
+  return createHash("sha256").update(JSON.stringify(conteudo)).digest("hex");
+}
+
+// Um arquivo por modelo e versão do pedido: calibrar outro modelo não apaga a aprovação deste.
+// O nome do modelo vira só letras, números, ponto e hífen (nunca sai da pasta).
+export function arquivoDaCalibracao(modelo: string, promptVersion: string): string {
+  const limpo = (x: string) => x.replace(/[^A-Za-z0-9.-]/g, "_").replace(/^\.+/, "_");
+  return `evals/calibracao/${limpo(modelo)}__${limpo(promptVersion)}.json`;
+}
+
+export interface Esperado {
+  modelo: string;
+  promptVersion: string;
+  gabarito: string; // impressaoDoGabarito do gabarito atual
+}
 
 export interface ResultadoCalibracao {
   ok: boolean;
@@ -44,21 +68,45 @@ export async function calibrar(itens: GoldenItem[], call: LlmCall, timeoutMs?: n
 }
 
 // O arquivo de calibração é dado de fora: confere tudo e, na dúvida, NÃO libera.
-export function podeDarNota(cal: unknown, modelo: string, promptVersion: string): { ok: true } | { ok: false; motivo: string } {
+export function podeDarNota(cal: unknown, esperado: Esperado): { ok: true } | { ok: false; motivo: string } {
   if (typeof cal !== "object" || cal === null || Array.isArray(cal)) {
-    return { ok: false, motivo: "não há calibração do avaliador (rode npm run calibrar)" };
+    return { ok: false, motivo: "não há calibração do avaliador para este modelo (rode npm run calibrar)" };
   }
   const c = cal as Record<string, unknown>;
   const campo = (k: string) => (Object.hasOwn(c, k) ? c[k] : undefined);
-  if (typeof campo("ok") !== "boolean" || typeof campo("model") !== "string" || typeof campo("promptVersion") !== "string") {
-    return { ok: false, motivo: "arquivo de calibração inválido (rode npm run calibrar de novo)" };
-  }
+  const modelos = campo("modelosQueResponderam");
+  const formatoOk =
+    typeof campo("ok") === "boolean" &&
+    typeof campo("model") === "string" &&
+    typeof campo("promptVersion") === "string" &&
+    typeof campo("gabarito") === "string" &&
+    Array.isArray(modelos) &&
+    modelos.length > 0 &&
+    modelos.every((m) => typeof m === "string");
+  if (!formatoOk) return { ok: false, motivo: "arquivo de calibração inválido ou antigo (rode npm run calibrar de novo)" };
   if (campo("ok") !== true) return { ok: false, motivo: "o avaliador foi reprovado na calibração" };
-  if (campo("model") !== modelo) {
-    return { ok: false, motivo: `a calibração foi feita com outro modelo (${String(campo("model"))}); calibre o ${modelo}` };
+  if (campo("model") !== esperado.modelo) {
+    return { ok: false, motivo: `a calibração foi feita com outro modelo (${String(campo("model"))}); calibre o ${esperado.modelo}` };
   }
-  if (campo("promptVersion") !== promptVersion) {
+  if (campo("promptVersion") !== esperado.promptVersion) {
     return { ok: false, motivo: `a calibração é de outra versão do pedido (${String(campo("promptVersion"))}); calibre de novo` };
   }
+  if (campo("gabarito") !== esperado.gabarito) {
+    return { ok: false, motivo: "o gabarito mudou desde a calibração; calibre de novo" };
+  }
   return { ok: true };
+}
+
+// Depois da avaliação: se quem respondeu não é um dos modelos medidos na calibração, fica sem nota.
+// (Supõe que `cal` já passou por `podeDarNota`.)
+export function exigirMesmoModelo(av: ResultadoAvaliacao, cal: unknown): ResultadoAvaliacao {
+  if (!av.ok) return av;
+  const modelos = (cal as { modelosQueResponderam?: unknown })?.modelosQueResponderam;
+  if (Array.isArray(modelos) && modelos.includes(av.modelo)) return av;
+  return {
+    ok: false,
+    motivo: `quem respondeu foi ${av.modelo}, que não foi medido na calibração; calibre de novo`,
+    bruto: av.bruto,
+    modelo: av.modelo,
+  };
 }

@@ -128,7 +128,12 @@ export function anexarAvaliacao(
   const dimensionScores = av.ok ? av.notas : null;
   const avaliacao: AvaliacaoGravada = av.ok
     ? { promptVersion, modelo: av.modelo, bruto: av.bruto, provas: av.provas }
-    : { promptVersion, motivo: av.motivo, ...(av.bruto === undefined ? {} : { bruto: av.bruto }) };
+    : {
+        promptVersion,
+        motivo: av.motivo,
+        ...(av.modelo === undefined ? {} : { modelo: av.modelo }),
+        ...(av.bruto === undefined ? {} : { bruto: av.bruto }),
+      };
   return {
     ...record,
     dimensionScores,

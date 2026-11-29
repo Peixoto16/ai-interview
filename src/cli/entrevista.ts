@@ -14,7 +14,8 @@ import { claudeCall, MODELO_PADRAO } from "../policy/claude.ts";
 import { parseVaga } from "../policy/context.ts";
 import type { Vaga } from "../policy/context.ts";
 import { avaliar } from "../judge/avaliador.ts";
-import { podeDarNota } from "../judge/calibracao.ts";
+import { podeDarNota, exigirMesmoModelo, impressaoDoGabarito, arquivoDaCalibracao } from "../judge/calibracao.ts";
+import type { GoldenItem } from "../evals/agreement.ts";
 import { JUDGE_PROMPT_VERSION } from "../judge/context.ts";
 import { DIMENSIONS } from "../harness/types.ts";
 
@@ -89,14 +90,21 @@ if (r.record.meta.model !== modelo) console.log(`Modelo que respondeu: ${r.recor
 
 // A NOTA (VC-19/VC-20): só com calibração aprovada para este modelo e esta versão do avaliador.
 let registro = r.record;
-const calibracao = existsSync("evals/calibracao.json") ? JSON.parse(readFileSync("evals/calibracao.json", "utf8")) : undefined;
-const liberada = podeDarNota(calibracao, modelo, JUDGE_PROMPT_VERSION);
+const arquivoCal = arquivoDaCalibracao(modelo, JUDGE_PROMPT_VERSION);
+const calibracao = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
+const gabarito = JSON.parse(readFileSync("evals/golden-set.json", "utf8")) as { itens: GoldenItem[] };
+const liberada = podeDarNota(calibracao, {
+  modelo,
+  promptVersion: JUDGE_PROMPT_VERSION,
+  gabarito: impressaoDoGabarito(gabarito.itens),
+});
 if (!liberada.ok) {
   console.log(`Nota: não liberada (${liberada.motivo}).`);
 } else {
   console.log("\nAvaliando...");
   const transcricao = s.turns.map((t) => ({ pergunta: t.question, resposta: t.answer }));
-  const av = await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo }));
+  // Quem respondeu tem que ser um modelo medido na calibração (o nome pedido é um apelido).
+  const av = exigirMesmoModelo(await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo })), calibracao);
   registro = anexarAvaliacao(r.record, s, DEFAULT_CONFIG, av, JUDGE_PROMPT_VERSION);
   if (av.ok) {
     console.log(`\nNOTA FINAL: ${registro.result.finalScore} / 100   (calculada pelo código a partir das notas abaixo)`);
