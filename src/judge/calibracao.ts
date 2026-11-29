@@ -83,7 +83,11 @@ function relatorioBemFormado(r: unknown): r is AgreementReport {
 }
 
 // O arquivo de calibração é dado de fora: confere tudo e, na dúvida, NÃO libera.
-export function podeDarNota(cal: unknown, esperado: Esperado): { ok: true } | { ok: false; motivo: string } {
+// Quando libera, devolve a lista (já conferida) dos modelos que responderam na calibração.
+export function podeDarNota(
+  cal: unknown,
+  esperado: Esperado,
+): { ok: true; modelos: string[] } | { ok: false; motivo: string } {
   if (typeof cal !== "object" || cal === null || Array.isArray(cal)) {
     return { ok: false, motivo: "não há calibração do avaliador para este modelo (rode npm run calibrar)" };
   }
@@ -117,15 +121,14 @@ export function podeDarNota(cal: unknown, esperado: Esperado): { ok: true } | { 
   if (campo("gabarito") !== esperado.gabarito) {
     return { ok: false, motivo: "o gabarito mudou desde a calibração; calibre de novo" };
   }
-  return { ok: true };
+  return { ok: true, modelos: [...(modelos as string[])] };
 }
 
 // Depois da avaliação: se quem respondeu não é um dos modelos medidos na calibração, fica sem nota.
-// (Supõe que `cal` já passou por `podeDarNota`.)
-export function exigirMesmoModelo(av: ResultadoAvaliacao, cal: unknown): ResultadoAvaliacao {
+// `modelosMedidos` vem de `podeDarNota` (já conferido), nunca do arquivo cru.
+export function exigirMesmoModelo(av: ResultadoAvaliacao, modelosMedidos: readonly string[]): ResultadoAvaliacao {
   if (!av.ok) return av;
-  const modelos = (cal as { modelosQueResponderam?: unknown })?.modelosQueResponderam;
-  if (Array.isArray(modelos) && modelos.includes(av.modelo)) return av;
+  if (modelosMedidos.includes(av.modelo)) return av;
   return {
     ok: false,
     motivo: `quem respondeu foi ${av.modelo}, que não foi medido na calibração; calibre de novo`,

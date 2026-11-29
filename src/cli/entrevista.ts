@@ -38,8 +38,17 @@ mkdirSync("sessoes", { recursive: true });
 const arquivo = `sessoes/sessao-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
 const salvar = (rec: SessaoGravada) => writeFileSync(arquivo, JSON.stringify(rec, null, 2));
 
+// Marca ligada SÓ quando a entrada acabou de verdade: fim do texto (stdin) ou Ctrl+C da pessoa.
+// Se o terminal fechar por outro motivo (um bug nosso chamando rl.close() cedo), a marca fica
+// desligada e o erro aparece, em vez de virar "entrevista interrompida".
+let entradaAcabou = false;
+process.stdin.once("end", () => (entradaAcabou = true));
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-// Ctrl+C ou fim da entrada fecham o terminal. Sem isto, a pergunta pendente ficaria esperando para sempre.
+rl.on("SIGINT", () => {
+  entradaAcabou = true;
+  rl.close();
+});
+// Quando o terminal fecha, a pergunta pendente desiste. Sem isto, ela ficaria esperando para sempre.
 const entradaFechou = new Promise<never>((_, rejeitar) => {
   rl.once("close", () => rejeitar(Object.assign(new Error("entrada encerrada"), { name: "AbortError" })));
 });
@@ -66,10 +75,11 @@ try {
 } catch (e) {
   // Só "a entrada acabou / foi cancelada" é interrupção normal: os turnos já respondidos estão no arquivo.
   // Qualquer outro erro é bug de verdade: mostra e sai com código de erro (1), sem esconder.
-  // "A entrada acabou": cancelada (Ctrl+C), ou já fechada quando fomos perguntar (ERR_USE_AFTER_CLOSE).
+  // Interrupção = a entrada acabou DE VERDADE (marca) E o erro é de "terminal fechado/cancelado".
   const codigo = (e as { code?: string }).code;
-  const cancelou =
+  const erroDeFechamento =
     e instanceof Error && (e.name === "AbortError" || codigo === "ABORT_ERR" || codigo === "ERR_USE_AFTER_CLOSE");
+  const cancelou = entradaAcabou && erroDeFechamento;
   const salvo = existsSync(arquivo) ? `O que já foi respondido está salvo em ${arquivo}.` : "Nenhuma resposta tinha sido dada.";
   if (cancelou) {
     console.log(`\nEntrevista interrompida. ${salvo}`);
@@ -95,10 +105,9 @@ if (r.record.meta.model !== modelo) console.log(`Modelo que respondeu: ${r.recor
 let registro = r.record;
 const arquivoCal = arquivoDaCalibracao(modelo, JUDGE_PROMPT_VERSION);
 // Arquivo quebrado (calibração ou gabarito) não derruba o fim da entrevista: só não libera a nota.
-let calibracao: unknown;
 let liberada: ReturnType<typeof podeDarNota>;
 try {
-  calibracao = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
+  const calibracao: unknown = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
   const gabarito = JSON.parse(readFileSync("evals/golden-set.json", "utf8")) as { itens: GoldenItem[] };
   liberada = podeDarNota(calibracao, {
     modelo,
@@ -117,7 +126,10 @@ if (!liberada.ok) {
   console.log("\nAvaliando...");
   const transcricao = s.turns.map((t) => ({ pergunta: t.question, resposta: t.answer }));
   // Quem respondeu tem que ser um modelo medido na calibração (o nome pedido é um apelido).
-  const av = exigirMesmoModelo(await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo })), calibracao);
+  const av = exigirMesmoModelo(
+    await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo })),
+    liberada.modelos,
+  );
   registro = anexarAvaliacao(r.record, s, DEFAULT_CONFIG, av, JUDGE_PROMPT_VERSION);
   if (av.ok) {
     console.log(`\nNOTA FINAL: ${registro.result.finalScore} / 100   (calculada pelo código a partir das notas abaixo)`);

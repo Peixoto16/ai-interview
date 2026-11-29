@@ -214,7 +214,7 @@ const CAL_OK = {
 const ESPERADO = { modelo: "claude-x", promptVersion: JUDGE_PROMPT_VERSION, gabarito: GABARITO };
 
 test("VC-20: com calibração aprovada para o mesmo modelo, versão e gabarito, pode dar nota", () => {
-  assert.deepEqual(podeDarNota(CAL_OK, ESPERADO), { ok: true });
+  assert.deepEqual(podeDarNota(CAL_OK, ESPERADO), { ok: true, modelos: ["claude-x-2026"] });
 });
 
 test("VC-20: sem calibração, reprovada, de outro modelo, versão ou gabarito, ou malformada → NÃO dá nota", () => {
@@ -272,10 +272,13 @@ test("VC-20: a impressão digital muda se o gabarito mudar (tirar uma entrevista
 
 test("VC-20: se o modelo que respondeu a avaliação não estava na calibração → sem nota (motivo e prova gravados)", async () => {
   const bom = await avaliar(ENTRADA, async () => ({ saida: avaliacaoBoa(), modelo: "claude-x-2026" }));
-  assert.equal(exigirMesmoModelo(bom, CAL_OK).ok, true);
+  const liberada = podeDarNota(CAL_OK, ESPERADO);
+  assert.equal(liberada.ok, true);
+  const medidos = liberada.ok ? liberada.modelos : [];
+  assert.equal(exigirMesmoModelo(bom, medidos).ok, true);
 
   const outro = await avaliar(ENTRADA, async () => ({ saida: avaliacaoBoa(), modelo: "claude-x-2027" }));
-  const r = exigirMesmoModelo(outro, CAL_OK);
+  const r = exigirMesmoModelo(outro, medidos);
   assert.equal(r.ok, false);
   if (!r.ok) {
     assert.match(r.motivo, /claude-x-2027/);
