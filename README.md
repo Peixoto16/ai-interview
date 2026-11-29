@@ -29,7 +29,8 @@ Uma IA é criativa, mas não é confiável: ela pode querer encerrar a entrevist
 | 3 | Threat model, detector de injeção (alarme) e replay de sessões | feito |
 | 4 | Evals: IAs simuladas, golden set e régua de concordância do judge | feito |
 | 5 | Integração com Claude: entrevistador e avaliador (com calibração) no terminal | feito |
-| 6 a 10 | Ferramentas, API, tela, ADR | planejado |
+| 6 | Ferramentas da IA seguras: presas à vaga, só leitura, sem ID, argumentos estritos (ainda não ligadas ao Claude) | feito |
+| 7 a 10 | API, tela, ADR | planejado |
 
 O Claude conduz a entrevista e dá as notas por área no terminal; o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. Ainda não tem API nem tela. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -46,7 +47,7 @@ npm run entrevista   # entrevista de verdade no terminal (precisa de ANTHROPIC_A
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **163 testes**, incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **184 testes**, incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -64,6 +65,7 @@ ai-interview/
 ├── src/policy/         # a IA entrevistadora: o que ela vê (context.ts) e a chamada ao Claude (claude.ts)
 ├── src/judge/          # a IA avaliadora: o que ela vê, a conferência das notas e provas, e a calibração
 ├── src/llm/            # o contrato de uma chamada à IA, o envelope e o prazo (usados pelas duas IAs)
+├── src/tools/          # as ferramentas da IA (só leitura, presas à vaga da sessão; VC-12)
 ├── src/loop/           # o laço da entrevista: freios de tempo e de chamadas, plano B, gravação
 ├── src/cli/            # `npm run entrevista` e `npm run calibrar` no terminal
 ├── vagas/              # as vagas (título, descrição, 1a pergunta, pergunta de reserva)
