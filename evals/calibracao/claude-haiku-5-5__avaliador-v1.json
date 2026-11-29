@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "model": "claude-haiku-5-5",
+  "promptVersion": "avaliador-v1",
+  "gabarito": "12a16e2eab8ceb16fd4c67163d7396445878177f946889942740240d8e158d30",
+  "data": "2026-11-29T01:07:08.415Z",
+  "modelosQueResponderam": [
+    "claude-haiku-5-5"
+  ],
+  "reasons": [],
+  "relatorio": {
+    "n": 16,
+    "exact": 0.484375,
+    "within1": 0.9375,
+    "kappa": 0.7994987468671679,
+    "meanBias": -0.328125,
+    "perDimension": {
+      "technical_depth": {
+        "exact": 0.4375,
+        "within1": 0.875,
+        "kappa": 0.7297297297297297,
+        "meanBias": -0.3125
+      },
+      "problem_solving": {
+        "exact": 0.5625,
+        "within1": 1,
+        "kappa": 0.89272030651341,
+        "meanBias": -0.1875
+      },
+      "communication": {
+        "exact": 0.5,
+        "within1": 0.9375,
+        "kappa": 0.7006802721088435,
+        "meanBias": -0.4375
+      },
+      "role_fit": {
+        "exact": 0.4375,
+        "within1": 0.9375,
+        "kappa": 0.803680981595092,
+        "meanBias": -0.375
+      }
+    }
+  }
+}

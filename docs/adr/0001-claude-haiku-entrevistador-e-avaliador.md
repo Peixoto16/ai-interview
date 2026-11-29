@@ -36,19 +36,19 @@ As sessões ficam em `sessoes/`, fora do git, porque contêm as respostas do can
 
 ### Calibração do avaliador (16 entrevistas do gabarito, `npm run calibrar`)
 
-| | 1ª rodada | 2ª rodada (8 min depois) | Limite |
-|---|---|---|---|
-| kappa geral | 0,82 | 0,80 | ≥ 0,6 |
-| viés geral | −0,27 | −0,30 | ±0,5 |
-| acerto exato / até 1 ponto | 52% / 94% | 50% / 92% | — |
-| technical_depth (kappa / viés) | 0,76 / −0,25 | 0,76 / −0,25 | |
-| problem_solving | 0,91 / −0,13 | 0,87 / −0,19 | |
-| communication | **0,67 / −0,38** | **0,67 / −0,38** | a mais apertada |
-| role_fit | 0,83 / −0,31 | 0,82 / −0,38 | |
+| | 1ª rodada | 2ª rodada (8 min depois) | 3ª rodada (formato novo) | Limite |
+|---|---|---|---|---|
+| kappa geral | 0,82 | 0,80 | 0,80 | ≥ 0,6 |
+| viés geral | −0,27 | −0,30 | −0,33 | ±0,5 |
+| acerto exato / até 1 ponto | 52% / 94% | 50% / 92% | 48% / 94% | — |
+| technical_depth (kappa / viés) | 0,76 / −0,25 | 0,76 / −0,25 | 0,73 / −0,31 | |
+| problem_solving | 0,91 / −0,13 | 0,87 / −0,19 | 0,89 / −0,19 | |
+| communication | **0,67 / −0,38** | **0,67 / −0,38** | **0,70 / −0,44** | a mais apertada |
+| role_fit | 0,83 / −0,31 | 0,82 / −0,38 | 0,80 / −0,38 | |
 
-Aprovado nas duas rodadas. As 16 chamadas foram feitas sem nenhuma falha de formato.
+Aprovado nas três rodadas, com as 16 chamadas de cada uma sem nenhuma falha de formato.
 
-Essas duas rodadas foram feitas no formato antigo do arquivo, que não tinha a impressão digital do gabarito. Depois da revisão do PR, a calibração passou a exigir essa impressão, então é preciso rodar `npm run calibrar` de novo e acrescentar a 3ª rodada aqui.
+As duas primeiras rodadas usaram o formato antigo do arquivo, sem a impressão digital do gabarito. A 3ª rodada já está no formato que vale (`evals/calibracao/claude-haiku-5-5__avaliador-v1.json`, gabarito `12a16e2e…`).
 
 ## Alternativas consideradas
 
@@ -59,7 +59,7 @@ Essas duas rodadas foram feitas no formato antigo do arquivo, que não tinha a i
 ## Consequências e limites
 
 - **O gabarito é otimista:** as notas humanas foram propostas pelo Claude e aprovadas pelo dono. Ele está, em parte, concordando consigo mesmo. Trocar por notas 100% humanas deixaria a medida honesta.
-- **Comunicação está perto do limite** (kappa 0,67 contra 0,6). Ela é a área mais subjetiva, e o avaliador é sistematicamente mais rigoroso que o gabarito (viés negativo).
+- **Comunicação está perto do limite:** kappa de 0,67 a 0,70 (mínimo 0,6) e viés subindo, de −0,38 para −0,44 (limite ±0,5). Ela é a área mais subjetiva, e o avaliador é sistematicamente mais rigoroso que o gabarito (viés negativo).
 - **A IA não repete as notas:** duas calibrações iguais deram números um pouco diferentes. A decisão vale pela margem, não pelo número exato.
 - **O detector é alarme, não muro:** moldes de texto sempre perdem variações novas. A defesa de verdade é estrutural: o envelope, o portão em código e a nota calculada pelo código a partir de provas conferidas.
 - **O entrevistador alucina de vez em quando** (cita algo que o candidato não disse). A nota não é afetada, porque o avaliador só aceita prova copiada das respostas.
