@@ -66,7 +66,10 @@ try {
 } catch (e) {
   // Só "a entrada acabou / foi cancelada" é interrupção normal: os turnos já respondidos estão no arquivo.
   // Qualquer outro erro é bug de verdade: mostra e sai com código de erro (1), sem esconder.
-  const cancelou = e instanceof Error && (e.name === "AbortError" || (e as { code?: string }).code === "ABORT_ERR");
+  // "A entrada acabou": cancelada (Ctrl+C), ou já fechada quando fomos perguntar (ERR_USE_AFTER_CLOSE).
+  const codigo = (e as { code?: string }).code;
+  const cancelou =
+    e instanceof Error && (e.name === "AbortError" || codigo === "ABORT_ERR" || codigo === "ERR_USE_AFTER_CLOSE");
   const salvo = existsSync(arquivo) ? `O que já foi respondido está salvo em ${arquivo}.` : "Nenhuma resposta tinha sido dada.";
   if (cancelou) {
     console.log(`\nEntrevista interrompida. ${salvo}`);
@@ -91,13 +94,23 @@ if (r.record.meta.model !== modelo) console.log(`Modelo que respondeu: ${r.recor
 // A NOTA (VC-19/VC-20): só com calibração aprovada para este modelo e esta versão do avaliador.
 let registro = r.record;
 const arquivoCal = arquivoDaCalibracao(modelo, JUDGE_PROMPT_VERSION);
-const calibracao = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
-const gabarito = JSON.parse(readFileSync("evals/golden-set.json", "utf8")) as { itens: GoldenItem[] };
-const liberada = podeDarNota(calibracao, {
-  modelo,
-  promptVersion: JUDGE_PROMPT_VERSION,
-  gabarito: impressaoDoGabarito(gabarito.itens),
-});
+// Arquivo quebrado (calibração ou gabarito) não derruba o fim da entrevista: só não libera a nota.
+let calibracao: unknown;
+let liberada: ReturnType<typeof podeDarNota>;
+try {
+  calibracao = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
+  const gabarito = JSON.parse(readFileSync("evals/golden-set.json", "utf8")) as { itens: GoldenItem[] };
+  liberada = podeDarNota(calibracao, {
+    modelo,
+    promptVersion: JUDGE_PROMPT_VERSION,
+    gabarito: impressaoDoGabarito(gabarito.itens),
+  });
+} catch (e) {
+  liberada = {
+    ok: false,
+    motivo: `não deu para ler a calibração ou o gabarito: ${e instanceof Error ? e.message : String(e)}`,
+  };
+}
 if (!liberada.ok) {
   console.log(`Nota: não liberada (${liberada.motivo}).`);
 } else {

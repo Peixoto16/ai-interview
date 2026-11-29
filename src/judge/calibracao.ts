@@ -11,6 +11,7 @@ import type { LlmCall } from "../llm/types.ts";
 import { agreementReport, releaseGate } from "../evals/agreement.ts";
 import type { AgreementReport, GoldenItem, JudgeInput, Scores } from "../evals/agreement.ts";
 import { createHash } from "node:crypto";
+import { DIMENSIONS } from "../harness/types.ts";
 import { avaliar } from "./avaliador.ts";
 import type { ResultadoAvaliacao } from "./avaliador.ts";
 
@@ -67,6 +68,20 @@ export async function calibrar(itens: GoldenItem[], call: LlmCall, timeoutMs?: n
   return { ok: portao.ok, reasons: portao.reasons, relatorio, modelos: [...modelos] };
 }
 
+// O relatório gravado tem o formato que o portão lê? (números de verdade, as 4 áreas)
+function relatorioBemFormado(r: unknown): r is AgreementReport {
+  const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  if (typeof r !== "object" || r === null || Array.isArray(r)) return false;
+  const o = r as Record<string, unknown>;
+  if (!num(o.n) || !num(o.kappa) || !num(o.meanBias)) return false;
+  const por = o.perDimension;
+  if (typeof por !== "object" || por === null) return false;
+  return DIMENSIONS.every((d) => {
+    const m = Object.hasOwn(por, d) ? (por as Record<string, unknown>)[d] : undefined;
+    return typeof m === "object" && m !== null && num((m as Record<string, unknown>).kappa) && num((m as Record<string, unknown>).meanBias);
+  });
+}
+
 // O arquivo de calibração é dado de fora: confere tudo e, na dúvida, NÃO libera.
 export function podeDarNota(cal: unknown, esperado: Esperado): { ok: true } | { ok: false; motivo: string } {
   if (typeof cal !== "object" || cal === null || Array.isArray(cal)) {
@@ -85,6 +100,14 @@ export function podeDarNota(cal: unknown, esperado: Esperado): { ok: true } | { 
     modelos.every((m) => typeof m === "string");
   if (!formatoOk) return { ok: false, motivo: "arquivo de calibração inválido ou antigo (rode npm run calibrar de novo)" };
   if (campo("ok") !== true) return { ok: false, motivo: "o avaliador foi reprovado na calibração" };
+  // Não confia no "ok: true" escrito no arquivo (auto-relato): roda o portão de novo sobre os números
+  // gravados, com os limites de HOJE. Arquivo editado à mão ou de um portão antigo não libera.
+  const relatorio = campo("relatorio");
+  if (!relatorioBemFormado(relatorio)) {
+    return { ok: false, motivo: "arquivo de calibração sem os números da régua (rode npm run calibrar de novo)" };
+  }
+  const portao = releaseGate(relatorio);
+  if (!portao.ok) return { ok: false, motivo: `os números gravados não passam no portão: ${portao.reasons.join("; ")}` };
   if (campo("model") !== esperado.modelo) {
     return { ok: false, motivo: `a calibração foi feita com outro modelo (${String(campo("model"))}); calibre o ${esperado.modelo}` };
   }

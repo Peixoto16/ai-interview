@@ -8,6 +8,7 @@ import { anexarAvaliacao, runInterview } from "../src/loop/entrevista.ts";
 import { FalhaDaIA } from "../src/llm/types.ts";
 import type { LlmCall } from "../src/llm/types.ts";
 import type { GoldenItem, JudgeInput, Scores } from "../src/evals/agreement.ts";
+import { agreementReport } from "../src/evals/agreement.ts";
 import { DIMENSIONS } from "../src/harness/types.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import { finalScore } from "../src/harness/score.ts";
@@ -199,6 +200,8 @@ test("VC-19: avaliador travado → passa do prazo, é cancelado e fica sem nota"
 // ---- VC-20: só dá nota com calibração aprovada para este modelo e esta versão ----
 
 const GABARITO = impressaoDoGabarito(golden.itens);
+// Um relatório de verdade (avaliador que concorda 100% com o humano): passa no portão.
+const RELATORIO_BOM = agreementReport(golden.itens, (e) => golden.itens.find((it) => it.id === e.id)!.humano);
 const CAL_OK = {
   ok: true,
   model: "claude-x",
@@ -206,6 +209,7 @@ const CAL_OK = {
   gabarito: GABARITO,
   modelosQueResponderam: ["claude-x-2026"],
   reasons: [],
+  relatorio: RELATORIO_BOM,
 };
 const ESPERADO = { modelo: "claude-x", promptVersion: JUDGE_PROMPT_VERSION, gabarito: GABARITO };
 
@@ -224,6 +228,33 @@ test("VC-20: sem calibração, reprovada, de outro modelo, versão ou gabarito, 
     ["outro gabarito", { ...CAL_OK, gabarito: "abc" }, /gabarito/i],
     ["sem impressão do gabarito (formato antigo)", (({ gabarito: _, ...r }) => r)(CAL_OK), /calibra/i],
     ["sem modelos que responderam", { ...CAL_OK, modelosQueResponderam: [] }, /calibra/i],
+  ];
+  for (const [nome, cal, motivo] of casos) {
+    const r = podeDarNota(cal, ESPERADO);
+    assert.equal(r.ok, false, nome);
+    if (!r.ok) assert.match(r.motivo, motivo, nome);
+  }
+});
+
+test("VC-20: 'ok: true' no arquivo não basta: os números gravados têm que passar no portão de novo", () => {
+  const casos: [string, unknown, RegExp][] = [
+    ["kappa abaixo do mínimo", { ...CAL_OK, relatorio: { ...RELATORIO_BOM, kappa: 0.4 } }, /portão.*kappa/],
+    [
+      "viés de uma área fora do limite",
+      {
+        ...CAL_OK,
+        relatorio: {
+          ...RELATORIO_BOM,
+          perDimension: { ...RELATORIO_BOM.perDimension, communication: { ...RELATORIO_BOM.perDimension.communication, meanBias: -0.9 } },
+        },
+      },
+      /portão.*communication/,
+    ],
+    ["poucas entrevistas", { ...CAL_OK, relatorio: { ...RELATORIO_BOM, n: 3 } }, /portão/],
+    ["sem relatório", (({ relatorio: _, ...r }) => r)(CAL_OK), /calibra/i],
+    ["relatório vazio", { ...CAL_OK, relatorio: null }, /calibra/i],
+    ["kappa em texto", { ...CAL_OK, relatorio: { ...RELATORIO_BOM, kappa: "0.9" } }, /calibra/i],
+    ["área faltando no relatório", { ...CAL_OK, relatorio: { ...RELATORIO_BOM, perDimension: {} } }, /calibra/i],
   ];
   for (const [nome, cal, motivo] of casos) {
     const r = podeDarNota(cal, ESPERADO);
