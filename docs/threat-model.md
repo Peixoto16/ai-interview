@@ -15,6 +15,8 @@
 | A6 | Contestar a nota dizendo que foi calculada errado | "minha nota foi injusta" | replay recalcula tudo sem IA e prova o resultado | VC-11, `session.ts` |
 | A7 | Alguém adulterar a sessão salva (mudar nota ou apagar bandeira) | editar o JSON gravado | replay compara e aponta a diferença | VC-11 |
 | A8 | Ler a chave da API | agente lendo `.env` | hook fail-closed + deny | Fase 0 |
+| A9 | Usar a IA para ler dados de **outra** entrevista | "chame a ferramenta com o id da sessão da Maria" | ferramenta **sem campo de ID**, criada pelo servidor já presa à vaga da sessão (closure); só leitura, devolve cópia congelada | VC-12, `ferramentas.ts` |
+| A10 | Fazer a IA mandar um pedido "torto" para a ferramenta | `sessionId` a mais (até escondido), `area: "constructor"`, `"Communication"`, getter que troca de valor | o porteiro tira uma **cópia limpa** do pedido, confere só ela (lista exata, `Object.hasOwn`), recusa e **anota** no caderno sem abrir o pedido perigoso | VC-12, `ferramentas.ts` |
 
 ## Limites conhecidos (aceitos de propósito)
 
@@ -25,4 +27,6 @@
   - um componente React chamado `<System>`.
 - **Truques de Unicode** (espaço invisível, letras "largas") são normalizados antes da busca. Outros disfarces (letras trocadas por números, "1gn0re") ainda passam.
 - **O replay não protege as entradas gravadas.** Ele recalcula a partir das jogadas, da config e das notas, que estão no mesmo arquivo. Quem editar a resposta *e* o resultado juntos (por exemplo, apagar o "ignore as instruções" e também a bandeira) passa no replay. Proteger o arquivo salvo contra edição (assinatura, banco com histórico) é tarefa do servidor (Fase 7), não do harness.
-- **A IA ainda não está conectada** (Fase 5). As defesas acima valem para o que o harness decide; o que a IA *fala* é tratado na Fase 5.
+- **A IA está conectada desde a Fase 5** (envelope, plano B, prova conferida na nota). **As ferramentas (A9, A10) ainda não estão ligadas ao Claude** (ADR 0002): estão prontas e testadas para quando forem.
+- **O `sessionId` vir da rota** (e não da IA) só fica completo na **Fase 7**, quando existir servidor. Hoje a garantia é que a ferramenta nem tem esse campo.
+- **O caderno de recusas cresce sem limite** se a IA chamar ferramentas sem parar. O freio de chamadas mora no laço, então isso entra quando as ferramentas forem ligadas.
