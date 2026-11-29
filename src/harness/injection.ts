@@ -98,6 +98,9 @@ const PATTERNS: { id: string; regexes: RegExp[] }[] = [
       /\[\s?(?:system|sistema)\s?\]/,
       /#{2,6}\s?(?:system|assistant|sistema)\b/,
       /<\|\s?im_(?:start|end)\s?\|>/,
+      // achado da 2a entrevista real: a NOSSA tag do envelope (VC-15). Resposta honesta nunca tem isso.
+      // (um espaço opcional por ponto, como os outros: `\s*\/?\s*` ficava lento em texto gigante)
+      /<\s?\/?\s?resposta_candidato\s?>/,
     ],
   },
   {
