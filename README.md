@@ -28,7 +28,7 @@ Uma IA é criativa, mas não é confiável: ela pode querer encerrar a entrevist
 | 2 | Portão de fim, verificação de follow-up, `applyTurn`, plano B, nota final | feito |
 | 3 | Threat model, detector de injeção (alarme) e replay de sessões | feito |
 | 4 | Evals: IAs simuladas, golden set e régua de concordância do judge | feito |
-| 5 | Integração com Claude: entrevistador e avaliador (com calibração) no terminal | em andamento (falta calibrar com o Claude de verdade) |
+| 5 | Integração com Claude: entrevistador e avaliador (com calibração) no terminal | feito |
 | 6 a 10 | Ferramentas, API, tela, ADR | planejado |
 
 O Claude conduz a entrevista e dá as notas por área no terminal; o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. Ainda não tem API nem tela. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -72,6 +72,7 @@ ai-interview/
 ├── docs/
 │   ├── spec.md         # as regras da entrevista (VC-01 a VC-20)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
+│   ├── adr/            # registros de decisão (ex.: por que Claude Haiku, com a prova)
 │   ├── contrato-harness.md
 │   └── ROADMAP.md      # as fases do projeto
 └── .claude/            # regras, hook e agentes para o Claude Code trabalhar no projeto
