@@ -136,7 +136,7 @@ test("VC-12: nome esquisito (objeto sem toString) é recusado sem quebrar o cade
 
 // ---- Achados da revisão final: pedidos "de truque" (não vêm de JSON, mas args é unknown) ----
 
-test("VC-12: getter que muda de valor não escapa da lista (lê uma vez só)", () => {
+test("VC-12: getter é recusado (não lê o valor, então não troca no meio)", () => {
   let i = 0;
   const truque = {
     get area() {
@@ -159,4 +159,24 @@ test("VC-12: chave escondida (não enumerável ou Symbol) é recusada", () => {
   Object.defineProperty(escondida, "sessionId", { value: "outra-pessoa", enumerable: false });
   recusa("ler_criterios", escondida);
   recusa("ler_criterios", { area: "communication", [Symbol("id")]: "x" });
+});
+
+// ---- Achados do robô de review (PR da Fase 6) ----
+
+test("VC-12: criar sem alguma área (ou com texto vazio) dá erro na hora, apontando a área", () => {
+  const { communication: _, ...faltando } = CRITERIOS;
+  assert.throws(
+    () => criarFerramentas({ vaga: vaga(), criterios: faltando as typeof CRITERIOS }),
+    /communication/,
+  );
+  assert.throws(() => criarFerramentas({ vaga: vaga(), criterios: { ...CRITERIOS, role_fit: "  " } }), /role_fit/);
+});
+
+test("VC-12: as anotações do caderno não podem ser rabiscadas por quem recebe", () => {
+  const f = nova();
+  f.executar("gravar_nota", {});
+  assert.throws(() => {
+    (f.erros()[0] as { motivo: string }).motivo = "tudo certo";
+  });
+  assert.equal(f.erros()[0].motivo, "ferramenta desconhecida");
 });

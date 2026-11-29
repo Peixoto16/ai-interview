@@ -89,6 +89,11 @@ export function criarFerramentas(ctx: ContextoDaSessao): Ferramentas {
   // Cópia na criação: mudar a vaga original depois não muda o que a IA lê.
   // openingQuestion e fallbackQuestion ficam de fora: são do harness, não da IA.
   const vaga = congelar({ titulo: ctx.vaga.titulo, descricao: ctx.vaga.descricao });
+  // Área sem critério daria "ok" com resposta vazia: melhor falhar na hora, apontando a área.
+  for (const d of DIMENSIONS) {
+    const c: unknown = ctx.criterios[d];
+    if (typeof c !== "string" || c.trim() === "") throw new Error(`criterio da área ${d} faltando ou vazio`);
+  }
   // Sem "pai" também: criterios["constructor"] não acha nada, mesmo se a conferência falhasse.
   const criterios: Record<Dimension, string> = congelar(
     Object.assign(Object.create(null), Object.fromEntries(DIMENSIONS.map((d) => [d, ctx.criterios[d]]))),
@@ -126,7 +131,7 @@ export function criarFerramentas(ctx: ContextoDaSessao): Ferramentas {
   function recusar(nome: unknown, args: unknown, motivo: string): ResultadoDeFerramenta {
     // Nome que não é texto vira só o tipo ("[object]"): String() de um objeto sem toString quebraria.
     const ferramenta = typeof nome === "string" ? nome.slice(0, 50) : `[${typeof nome}]`;
-    registro.push({ ferramenta, motivo, args: emTextoSeguro(args) });
+    registro.push(Object.freeze({ ferramenta, motivo, args: emTextoSeguro(args) })); // anotação a caneta
     return { ok: false, erro: motivo };
   }
 
