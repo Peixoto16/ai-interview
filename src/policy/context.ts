@@ -7,6 +7,7 @@
 // Função pura: mesma vaga e mesma conversa geram sempre o mesmo pedido (bom para o replay e o cache).
 
 import type { LlmRequest } from "../llm/types.ts";
+import { emTexto, envelope } from "../llm/envelope.ts";
 
 export interface Vaga {
   titulo: string;
@@ -55,11 +56,6 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-// O candidato não consegue "fechar o envelope": os sinais < e > do texto dele viram texto comum.
-// Só esses dois: sem < não existe tag, e o resto do texto (como "P&D") chega intacto.
-function emTexto(s: string): string {
-  return s.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 // VC-18: a vaga vem de arquivo, então é dado de fora. Exatamente os 4 campos, todos texto não vazio.
 const CAMPOS_VAGA = ["titulo", "descricao", "openingQuestion", "fallbackQuestion"] as const;
@@ -88,7 +84,7 @@ export function buildInterviewerRequest(vaga: Vaga, conversa: Fala[]): LlmReques
   const partes = [`Vaga: ${vaga.titulo}`, `Descrição da vaga: ${vaga.descricao}`, "", "Conversa até agora:"];
   conversa.forEach((f, i) => {
     partes.push(`Pergunta ${i + 1}: ${emTexto(f.pergunta)}`);
-    partes.push(`<resposta_candidato>${emTexto(f.resposta)}</resposta_candidato>`);
+    partes.push(envelope(f.resposta));
   });
   if (conversa.length === 0) partes.push(`(a entrevista vai começar com: ${emTexto(vaga.openingQuestion)})`);
   partes.push("", "Proponha a próxima pergunta.");

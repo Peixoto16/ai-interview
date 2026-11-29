@@ -1,17 +1,22 @@
 // A ENTREVISTA NO TERMINAL: `npm run entrevista` (precisa de ANTHROPIC_API_KEY no .env).
 // Você responde digitando; o Claude propõe as perguntas; o harness decide tudo.
 // A sessão é salva em `sessoes/` (fora do git: tem as suas respostas) A CADA TURNO, então um Ctrl+C
-// no meio não perde nada. No fim, ela é conferida pelo replay.
+// no meio não perde nada. No fim, a IA avaliadora dá as notas por área (só se a calibração liberar,
+// VC-20), o código calcula a nota final, e a sessão é conferida pelo replay.
 
 import { createInterface } from "node:readline/promises";
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { DEFAULT_CONFIG } from "../harness/config.ts";
 import { replay } from "../harness/session.ts";
-import { runInterview } from "../loop/entrevista.ts";
+import { runInterview, anexarAvaliacao } from "../loop/entrevista.ts";
 import type { SessaoGravada } from "../loop/entrevista.ts";
 import { claudeCall, MODELO_PADRAO } from "../policy/claude.ts";
 import { parseVaga } from "../policy/context.ts";
 import type { Vaga } from "../policy/context.ts";
+import { avaliar } from "../judge/avaliador.ts";
+import { podeDarNota } from "../judge/calibracao.ts";
+import { JUDGE_PROMPT_VERSION } from "../judge/context.ts";
+import { DIMENSIONS } from "../harness/types.ts";
 
 if (!process.env.ANTHROPIC_API_KEY) {
   console.error("Falta a chave: crie o arquivo .env na raiz do projeto com a linha ANTHROPIC_API_KEY=sk-ant-api...");
@@ -81,8 +86,28 @@ console.log(`Incompleta: ${s.incomplete ? "sim" : "não"}   Plano B usado: ${s.f
 if (s.flags.length > 0) console.log(`Bandeiras (revisão humana): ${s.flags.map((f) => `turno ${f.turn}: ${f.patterns.join(", ")}`).join("; ")}`);
 if (r.erros.length > 0) console.log(`Falhas da IA (viraram plano B): ${r.erros.join("; ")}`);
 if (r.record.meta.model !== modelo) console.log(`Modelo que respondeu: ${r.record.meta.model}`);
-console.log("Nota: chega na próxima etapa (o avaliador).");
 
-salvar(r.record);
-const rep = replay(r.record);
+// A NOTA (VC-19/VC-20): só com calibração aprovada para este modelo e esta versão do avaliador.
+let registro = r.record;
+const calibracao = existsSync("evals/calibracao.json") ? JSON.parse(readFileSync("evals/calibracao.json", "utf8")) : undefined;
+const liberada = podeDarNota(calibracao, modelo, JUDGE_PROMPT_VERSION);
+if (!liberada.ok) {
+  console.log(`Nota: não liberada (${liberada.motivo}).`);
+} else {
+  console.log("\nAvaliando...");
+  const transcricao = s.turns.map((t) => ({ pergunta: t.question, resposta: t.answer }));
+  const av = await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo }));
+  registro = anexarAvaliacao(r.record, s, DEFAULT_CONFIG, av, JUDGE_PROMPT_VERSION);
+  if (av.ok) {
+    console.log(`\nNOTA FINAL: ${registro.result.finalScore} / 100   (calculada pelo código a partir das notas abaixo)`);
+    for (const d of DIMENSIONS) console.log(`  ${d.padEnd(16)} ${av.scores[d]}/5   prova: "${av.provas[d]}"`);
+    if (s.flags.length > 0) console.log("  Atenção: a entrevista tem bandeiras; um humano deve revisar antes de usar a nota.");
+    if (s.incomplete) console.log("  Atenção: a entrevista ficou incompleta (não atingiu os mínimos).");
+  } else {
+    console.log(`Nota: sem nota (${av.motivo}). Fica para revisão humana.`);
+  }
+}
+
+salvar(registro);
+const rep = replay(registro);
 console.log(`\nSessão salva em ${arquivo}. Replay: ${rep.ok ? "bate" : "NÃO bate: " + rep.diffs.join("; ")}`);

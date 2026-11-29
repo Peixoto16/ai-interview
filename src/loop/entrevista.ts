@@ -7,6 +7,7 @@
 //   - tudo gravado, até a falha (com o texto que chegou), e entregue a cada turno (VC-17).
 
 import { FalhaDaIA } from "../llm/types.ts";
+import { comPrazo } from "../llm/envelope.ts";
 import type { LlmCall } from "../llm/types.ts";
 import type { InterviewConfig, InterviewState } from "../harness/types.ts";
 import type { RecordedTurn, SessionRecord } from "../harness/session.ts";
@@ -15,6 +16,7 @@ import { startInterview, applyTurn } from "../harness/turn.ts";
 import { summarize } from "../harness/session.ts";
 import { buildInterviewerRequest, PROMPT_VERSION } from "../policy/context.ts";
 import type { Vaga } from "../policy/context.ts";
+import type { ResultadoAvaliacao } from "../judge/avaliador.ts";
 
 export interface FalhaGravada {
   turno: number;
@@ -28,7 +30,17 @@ export interface SessaoGravada extends SessionRecord {
     modeloPedido: string;
     promptVersion: string;
     falhas: FalhaGravada[]; // por que cada chamada falhou (o plano B entrou no lugar)
+    avaliacao?: AvaliacaoGravada; // a IA avaliadora no fim (2a etapa)
   };
+}
+
+// O que fica gravado da IA avaliadora: a saída BRUTA (VC-17) e, se falhou, o motivo (VC-19).
+export interface AvaliacaoGravada {
+  promptVersion: string;
+  modelo?: string;
+  bruto?: unknown;
+  motivo?: string; // presente quando ficou sem nota
+  provas?: Record<string, string>;
 }
 
 export interface OpcoesEntrevista {
@@ -46,23 +58,6 @@ export interface ResultadoEntrevista {
   record: SessaoGravada;
   chamadas: number;
   erros: string[]; // as falhas em texto curto, para mostrar no terminal
-}
-
-// Uma chamada com prazo: se a IA não responder a tempo, aperta o "botão de desligar" (cancela o
-// pedido de verdade) e vira erro, e o laço usa o plano B.
-async function comPrazo<T>(p: Promise<T>, ms: number, desligar: AbortController): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const prazo = new Promise<never>((_, rejeitar) => {
-    timer = setTimeout(() => {
-      desligar.abort();
-      rejeitar(new Error(`passou do limite de tempo (${ms} ms)`));
-    }, ms);
-  });
-  try {
-    return await Promise.race([p, prazo]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export async function runInterview(op: OpcoesEntrevista): Promise<ResultadoEntrevista> {
@@ -118,4 +113,26 @@ export async function runInterview(op: OpcoesEntrevista): Promise<ResultadoEntre
 
   const erros = falhas.map((f) => `turno ${f.turno}: ${f.motivo}`);
   return { state, record: montarRegistro(), chamadas: turns.length, erros };
+}
+
+// Junta a avaliação à sessão. A nota final é calculada pelo CÓDIGO (summarize → finalScore),
+// a partir das notas por área já conferidas. Se a avaliação falhou: sem nota, com o motivo gravado.
+// Devolve uma sessão nova (não altera a antiga).
+export function anexarAvaliacao(
+  record: SessaoGravada,
+  state: InterviewState,
+  config: InterviewConfig,
+  av: ResultadoAvaliacao,
+  promptVersion: string,
+): SessaoGravada {
+  const dimensionScores = av.ok ? av.notas : null;
+  const avaliacao: AvaliacaoGravada = av.ok
+    ? { promptVersion, modelo: av.modelo, bruto: av.bruto, provas: av.provas }
+    : { promptVersion, motivo: av.motivo, ...(av.bruto === undefined ? {} : { bruto: av.bruto }) };
+  return {
+    ...record,
+    dimensionScores,
+    result: summarize(state, dimensionScores, config),
+    meta: { ...record.meta, avaliacao },
+  };
 }

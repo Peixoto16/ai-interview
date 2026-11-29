@@ -28,10 +28,10 @@ Uma IA é criativa, mas não é confiável: ela pode querer encerrar a entrevist
 | 2 | Portão de fim, verificação de follow-up, `applyTurn`, plano B, nota final | feito |
 | 3 | Threat model, detector de injeção (alarme) e replay de sessões | feito |
 | 4 | Evals: IAs simuladas, golden set e régua de concordância do judge | feito |
-| 5 | Integração com Claude: entrevistador no terminal (feito), avaliador (próximo) | em andamento |
+| 5 | Integração com Claude: entrevistador e avaliador (com calibração) no terminal | em andamento (falta calibrar com o Claude de verdade) |
 | 6 a 10 | Ferramentas, API, tela, ADR | planejado |
 
-O Claude já conduz a entrevista no terminal; o harness continua decidindo tudo. Ainda não tem avaliador com IA, API nem tela. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
+O Claude conduz a entrevista e dá as notas por área no terminal; o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. Ainda não tem API nem tela. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Como rodar
 
@@ -40,12 +40,13 @@ Requisitos: [Node.js](https://nodejs.org) 22 ou mais novo (testado na v26). Uma 
 ```bash
 npm install
 npm test             # os testes usam um "Claude falso": sem rede e sem custo
+npm run calibrar     # o Claude avaliador corrige o gabarito; só aprovado ele pode dar nota (custa centavos)
 npm run entrevista   # entrevista de verdade no terminal (precisa de ANTHROPIC_API_KEY no .env)
 ```
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **133 testes**, incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **155 testes**, incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -61,13 +62,15 @@ ai-interview/
 │   └── score.ts        # nota final calculada em código
 ├── src/evals/          # evals: regras que sempre valem e régua de concordância do judge
 ├── src/policy/         # a IA entrevistadora: o que ela vê (context.ts) e a chamada ao Claude (claude.ts)
+├── src/judge/          # a IA avaliadora: o que ela vê, a conferência das notas e provas, e a calibração
+├── src/llm/            # o contrato de uma chamada à IA, o envelope e o prazo (usados pelas duas IAs)
 ├── src/loop/           # o laço da entrevista: freios de tempo e de chamadas, plano B, gravação
-├── src/cli/            # `npm run entrevista` no terminal
+├── src/cli/            # `npm run entrevista` e `npm run calibrar` no terminal
 ├── vagas/              # as vagas (título, descrição, 1a pergunta, pergunta de reserva)
-├── evals/              # golden set: entrevistas com nota humana (o gabarito)
+├── evals/              # golden set (o gabarito com nota humana) e o resultado da calibração
 ├── test/               # um teste por critério da spec (nome cita o VC)
 ├── docs/
-│   ├── spec.md         # as regras da entrevista (VC-01 a VC-18)
+│   ├── spec.md         # as regras da entrevista (VC-01 a VC-20)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
 │   ├── contrato-harness.md
 │   └── ROADMAP.md      # as fases do projeto
