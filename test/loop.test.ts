@@ -174,6 +174,19 @@ test("VC-14: recusa, resposta cortada, JSON inválido e resposta vazia viram err
   for (const [nome, msg, erro] of casos) assert.throws(() => extrairJson(msg as never), erro, nome);
 });
 
+test("VC-14: cada falha do Claude tem um tipo com nome fixo (quem decide olha o tipo, não o texto)", () => {
+  const casos: [unknown, string][] = [
+    [{ stop_reason: "refusal", content: [] }, "recusa"],
+    [{ stop_reason: "max_tokens", content: [{ type: "text", text: '{"nextQ' }] }, "cortada"],
+    [{ stop_reason: "end_turn", content: [{ type: "text", text: "olá!" }] }, "nao-json"],
+    [{ stop_reason: "end_turn", content: [] }, "vazia"],
+  ];
+  for (const [msg, tipo] of casos) {
+    assert.throws(() => extrairJson(msg as never), (e: unknown) => e instanceof FalhaDaIA && e.tipo === tipo, tipo);
+  }
+  assert.equal(new FalhaDaIA("qualquer", "x").tipo, "outra"); // sem tipo dado: "outra"
+});
+
 test("VC-17: o texto bruto de recusa, resposta cortada e JSON inválido vai junto com o erro", () => {
   const casos: [unknown, string][] = [
     [{ stop_reason: "refusal", content: [{ type: "text", text: "Não posso ajudar." }] }, "Não posso ajudar."],

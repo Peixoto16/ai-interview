@@ -49,4 +49,6 @@ Tem uma ressalva que eu não quero esquecer: o probe usa textos curtos e inventa
 - O probe vira um passo de rotina. Vou rodar de novo antes de cada deploy, sempre que trocar de modelo e sempre que atualizar o SDK da Anthropic. Se alguma pergunta falhar, o comando sai com erro, e isso é o aviso para olhar antes de seguir.
 - Cada rodada gera um arquivo novo em `evidencias/` sem apagar os anteriores, então dá para comparar como a API se comportou ao longo do tempo.
 - Antes de decidir a hospedagem (ver o ROADMAP, "Ao subir para a web"), medir o tempo de uma entrevista completa, e não só de chamadas isoladas.
+- O probe é a única exceção à regra "só policy e judge chamam o LLM" (`.claude/rules/llm-integration.md`): ele chama o Claude só para medir a API, com dados de mentira, nunca durante uma entrevista.
+- A regra que recomendava `temperature: 0` foi corrigida, porque o probe provou que o modelo recusa esse parâmetro.
 - A decisão é reversível: se um probe futuro mostrar outra coisa (por exemplo, a API passar a aceitar `temperature`), este ADR é substituído por um novo, com a nova evidência.

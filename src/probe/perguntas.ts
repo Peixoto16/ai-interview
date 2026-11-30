@@ -229,7 +229,7 @@ export const PERGUNTAS: readonly Pergunta[] = Object.freeze([
       const pedido = { ...buildInterviewerRequest(VAGA, CONVERSA), maxTokens: 5 };
       const call = chamadaDoSistema(ctx);
       const r = await cronometrar(ctx.prazoMs, (signal) => call({ ...pedido, signal }));
-      if (r.erro instanceof FalhaDaIA && /cortada/.test(r.erro.message)) {
+      if (r.erro instanceof FalhaDaIA && r.erro.tipo === "cortada") {
         return { passou: true, status: 200, detalhe: "cortou e o sistema tratou: \"resposta cortada\"", ms: [r.ms] };
       }
       if (r.erro !== undefined) return { passou: false, ...resumirErro(r.erro), ms: [r.ms] };

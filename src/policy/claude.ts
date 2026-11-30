@@ -2,7 +2,7 @@
 // Ele transforma um `LlmRequest` numa chamada ao Claude e devolve a resposta como `unknown`.
 // Qualquer problema vira um erro com motivo claro; quem chama (o laço) troca o erro pelo plano B.
 //
-// Sem `temperature`: os modelos novos do Claude recusam esse parâmetro (erro 400).
+// Sem `temperature`: o modelo recusa esse parâmetro (erro 400) — provado pelo probe (ADR 0006).
 
 import Anthropic from "@anthropic-ai/sdk";
 import { FalhaDaIA } from "../llm/types.ts";
@@ -26,13 +26,13 @@ export function extrairJson(msg: RespostaClaude): unknown {
     .map((b) => b.text)
     .join("")
     .trim();
-  if (msg.stop_reason === "refusal") throw new FalhaDaIA("o Claude recusou responder", texto);
-  if (msg.stop_reason === "max_tokens") throw new FalhaDaIA("resposta cortada (limite de tokens)", texto);
-  if (texto === "") throw new FalhaDaIA("resposta vazia", texto);
+  if (msg.stop_reason === "refusal") throw new FalhaDaIA("o Claude recusou responder", texto, "recusa");
+  if (msg.stop_reason === "max_tokens") throw new FalhaDaIA("resposta cortada (limite de tokens)", texto, "cortada");
+  if (texto === "") throw new FalhaDaIA("resposta vazia", texto, "vazia");
   try {
     return JSON.parse(texto) as unknown;
   } catch {
-    throw new FalhaDaIA("resposta não é JSON", texto);
+    throw new FalhaDaIA("resposta não é JSON", texto, "nao-json");
   }
 }
 

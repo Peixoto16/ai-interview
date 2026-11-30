@@ -141,6 +141,16 @@ test("VC-32: P6 passa quando o corte por tamanho vira a falha tratada 'resposta 
   assert.equal(naoCortou.passou, false);
 });
 
+test("VC-32: P6 olha o TIPO da falha, não o texto (reescrever a mensagem não dá falso alarme)", async () => {
+  const P = "src/policy/claude.ts";
+  const original = await import("node:fs").then((fs) => fs.readFileSync(P, "utf8"));
+  assert.match(original, /tipo|"cortada"/, "o claude.ts marca o tipo da falha");
+  // O P6 não pode procurar a palavra "cortada" na mensagem: tem que comparar o tipo.
+  const probe = await import("node:fs").then((fs) => fs.readFileSync("src/probe/perguntas.ts", "utf8"));
+  assert.doesNotMatch(probe, /\/cortada\/\.test/);
+  assert.match(probe, /\.tipo === "cortada"/);
+});
+
 test("VC-32: P7 resume os tempos de P2 e P3 (mín, máx, média) e sempre passa", async () => {
   const base = { passou: true, detalhe: "", status: 200 };
   const r = await pergunta("P7").rodar(ctx(cliente(() => msg("x"))), [
