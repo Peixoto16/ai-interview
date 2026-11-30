@@ -11,6 +11,7 @@ import type { DepsDoServico } from "../src/api/services/entrevista.service.ts";
 import { storeNaMemoria } from "../src/store/sessoes.ts";
 import { registroDa, comecarSessao } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
+import { DIMENSIONS } from "../src/harness/types.ts";
 import type { LlmCall } from "../src/llm/types.ts";
 import { vaga, resposta, claudeBom } from "./apoio.ts";
 
@@ -35,6 +36,16 @@ test("models: resultadoVisivel mostra só nota final, notas por área e revisão
   const s = registroDa(comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
   assert.deepEqual(Object.keys(resultadoVisivel(s)).sort(), ["finalScore", "notas", "revisaoHumana"]);
   assert.equal(resultadoVisivel(s).revisaoHumana, true); // sem nota → revisão
+});
+
+test("models: se faltar a nota de alguma das 4 áreas, notas = null e vai para revisão humana", () => {
+  const base = registroDa(comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
+  const tres = DIMENSIONS.slice(0, 3).map((d) => ({ dimension: d, score: 4 }));
+  const r = { ...base, dimensionScores: tres, result: { ...base.result, finalScore: 80, flags: [], incomplete: false } } as typeof base;
+  const v = resultadoVisivel(r);
+  assert.equal(v.notas, null);
+  assert.equal(v.revisaoHumana, true);
+  assert.ok(!JSON.stringify(v).includes("undefined"));
 });
 
 // ---- service: o "como" da entrevista, sem HTTP ----

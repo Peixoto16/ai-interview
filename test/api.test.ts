@@ -175,7 +175,7 @@ test("VC-24: duas respostas ao mesmo tempo → uma 200 e uma 409; só um turno g
   assert.equal(store.ler(id)?.sessao.turns[0].answer, "primeira");
 });
 
-test("VC-24: avaliação do fim que lança → 500 sem detalhe, a resposta fica salva e a trava é solta", async () => {
+test("VC-24: avaliação do fim que lança → o candidato recebe {fim: true}, fica sem nota com o motivo gravado e a trava é solta", async () => {
   const { pedir, store } = montar({
     aoEncerrar: async () => {
       throw new Error("segredo interno em /src/x.ts:10");
@@ -184,14 +184,20 @@ test("VC-24: avaliação do fim que lança → 500 sem detalhe, a resposta fica 
   const id = await comecar(pedir);
   const todas = await ateOFim(pedir, id);
   const ultima = todas.at(-1)!;
-  assert.equal(ultima.status, 500);
-  erroCurto(ultima);
+  assert.equal(ultima.status, 200);
+  assert.deepEqual(ultima.corpo, { fim: true });
   assert.equal(store.ocupar(id), true); // trava foi solta
   store.liberar(id);
+  const gravado = store.ler(id)!.registro;
+  assert.equal(gravado.result.finalScore, null);
+  assert.match(gravado.meta.avaliacao?.motivo ?? "", /avaliação falhou/);
   const g = await pedir("GET", `/sessoes/${id}`);
   assert.equal(g.status, 200);
   assert.equal(g.corpo.encerrada, true);
   assert.equal((g.corpo.resultado as { revisaoHumana: boolean }).revisaoHumana, true); // sem nota → revisão
+  assert.ok(!JSON.stringify(g.corpo).includes("segredo"), "o motivo fica só no servidor");
+  // e mandar de novo continua sendo "já acabou", não uma 2a avaliação
+  assert.equal((await pedir("POST", `/sessoes/${id}/respostas`, { resposta: "de novo" })).status, 409);
 });
 
 test("VC-25: nenhuma resposta vaza chave, saída bruta, contadores ou bandeiras", async () => {

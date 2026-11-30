@@ -29,8 +29,11 @@ export function resultadoVisivel(r: SessaoGravada): ResultadoVisivel {
   let notas: Record<Dimension, number> | null = null;
   if (finalScore !== null && Array.isArray(r.dimensionScores)) {
     const porArea = new Map((r.dimensionScores as { dimension: Dimension; score: number }[]).map((n) => [n.dimension, n.score]));
-    notas = Object.fromEntries(DIMENSIONS.map((d) => [d, porArea.get(d)])) as Record<Dimension, number>;
+    // Faltou alguma das 4 áreas? Não mostra um quadro pela metade (o JSON apagaria a área calado).
+    if (DIMENSIONS.every((d) => typeof porArea.get(d) === "number")) {
+      notas = Object.fromEntries(DIMENSIONS.map((d) => [d, porArea.get(d)])) as Record<Dimension, number>;
+    }
   }
-  const revisaoHumana = r.result.flags.length > 0 || r.result.incomplete || finalScore === null;
+  const revisaoHumana = r.result.flags.length > 0 || r.result.incomplete || finalScore === null || notas === null;
   return { finalScore, notas, revisaoHumana };
 }

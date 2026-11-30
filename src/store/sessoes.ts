@@ -6,10 +6,13 @@
 //
 // - O número da sessão é sorteado AQUI (crypto.randomUUID), nunca vem de quem pede (VC-22).
 // - A trava (ocupar/liberar) impede duas respostas ao mesmo tempo na mesma sessão (VC-24).
-// - O que sai daqui é congelado: quem lê não consegue mudar o guardado por fora.
+// - O que sai daqui é congelado: quem lê não consegue mudar o guardado por fora. Congela uma CÓPIA,
+//   para não congelar junto a vaga e a config de quem chamou.
+// - Sessões vencem (VC-25), senão o bloco lota para sempre: em andamento parada há mais de 30 min
+//   sai; encerrada fica 24 h (tempo de ver a nota) e sai; ocupada (avaliando) nunca sai.
 
 import { randomUUID } from "node:crypto";
-import { registroDa } from "../loop/passo.ts";
+import { registroDa, acabou } from "../loop/passo.ts";
 import type { SessaoEmAndamento } from "../loop/passo.ts";
 import type { SessaoGravada } from "../loop/entrevista.ts";
 
@@ -36,7 +39,14 @@ export class LotadoError extends Error {
   }
 }
 
-// Congela o objeto e tudo dentro dele.
+export const INATIVA_MS = 30 * 60_000; // em andamento sem uso: 30 min
+export const ENCERRADA_MS = 24 * 60 * 60_000; // encerrada: 24 h para ver a nota
+
+// Congela uma cópia do objeto e tudo dentro dela (o original de quem chamou fica intocado).
+function congelarCopia<T>(o: T): T {
+  return congelar(structuredClone(o));
+}
+
 function congelar<T>(o: T): T {
   if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
     Object.freeze(o);
@@ -45,29 +55,57 @@ function congelar<T>(o: T): T {
   return o;
 }
 
-export function storeNaMemoria(op: { gerarId?: () => string; limite?: number } = {}): SessionStore {
+export function storeNaMemoria(
+  op: { gerarId?: () => string; limite?: number; agora?: () => number; inativaMs?: number; encerradaMs?: number } = {},
+): SessionStore {
   const gerarId = op.gerarId ?? randomUUID;
   const limite = op.limite ?? 1000;
+  const agora = op.agora ?? Date.now;
+  const inativaMs = op.inativaMs ?? INATIVA_MS;
+  const encerradaMs = op.encerradaMs ?? ENCERRADA_MS;
   // Map (e não objeto comum): ids como "__proto__" ou "constructor" não acham nada escondido.
   const sessoes = new Map<string, SessaoGuardada>();
+  const ultimoUso = new Map<string, number>();
   const ocupadas = new Set<string>();
+
+  // Venceu? Ocupada nunca vence (a avaliação do fim está rodando).
+  function venceu(id: string, g: SessaoGuardada): boolean {
+    if (ocupadas.has(id)) return false;
+    const prazo = acabou(g.sessao) ? encerradaMs : inativaMs;
+    return agora() - (ultimoUso.get(id) ?? 0) > prazo;
+  }
+  function tirar(id: string): void {
+    sessoes.delete(id);
+    ultimoUso.delete(id);
+  }
+  function viva(id: string): SessaoGuardada | undefined {
+    const g = sessoes.get(id);
+    if (g && venceu(id, g)) {
+      tirar(id);
+      return undefined;
+    }
+    return g;
+  }
 
   return {
     criar(vagaId, sessao) {
+      for (const [id, g] of sessoes) if (venceu(id, g)) tirar(id); // abre espaço antes de conferir o teto
       if (sessoes.size >= limite) throw new LotadoError();
       const id = gerarId();
       if (sessoes.has(id)) throw new Error(`id repetido: ${id}`); // nunca sobrescreve outra sessão
-      sessoes.set(id, congelar({ id, vagaId, sessao, registro: registroDa(sessao) })); // antes da 1a resposta: sem turnos, sem nota
+      sessoes.set(id, congelarCopia({ id, vagaId, sessao, registro: registroDa(sessao) })); // antes da 1a resposta: sem turnos, sem nota
+      ultimoUso.set(id, agora());
       return id;
     },
-    ler: (id) => sessoes.get(id),
+    ler: (id) => viva(id),
     salvar(id, sessao, registro) {
-      const atual = sessoes.get(id);
+      const atual = viva(id);
       if (!atual) throw new Error(`sessão não existe: ${id}`);
-      sessoes.set(id, congelar({ ...atual, sessao, registro }));
+      sessoes.set(id, congelarCopia({ ...atual, sessao, registro }));
+      ultimoUso.set(id, agora());
     },
     ocupar(id) {
-      if (!sessoes.has(id) || ocupadas.has(id)) return false;
+      if (!viva(id) || ocupadas.has(id)) return false;
       ocupadas.add(id);
       return true;
     },

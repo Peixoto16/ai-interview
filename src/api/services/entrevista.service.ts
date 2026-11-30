@@ -14,6 +14,7 @@ import { comecarSessao, darPasso, registroDa, acabou } from "../../loop/passo.ts
 import type { SessaoEmAndamento } from "../../loop/passo.ts";
 import type { SessaoGravada } from "../../loop/entrevista.ts";
 import { LotadoError } from "../../store/sessoes.ts";
+import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
 import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida } from "../models/erros.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
@@ -40,6 +41,18 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
   const { store } = deps;
   const aoEncerrar = deps.aoEncerrar ?? (async (s: SessaoEmAndamento) => registroDa(s));
 
+  // Degradação elegante (Cap. 5): a resposta já está salva; se a avaliação explodir, o candidato
+  // não recebe erro. Fica gravado "sem nota" COM o motivo (só no servidor), e vai para revisão humana.
+  async function avaliarSemQuebrar(s: SessaoEmAndamento, id: string): Promise<SessaoGravada> {
+    try {
+      return await aoEncerrar(s, id);
+    } catch (e) {
+      const semNota = registroDa(s);
+      const motivo = `avaliação falhou: ${e instanceof Error ? e.message : String(e)}`;
+      return { ...semNota, meta: { ...semNota.meta, avaliacao: { promptVersion: JUDGE_PROMPT_VERSION, motivo } } };
+    }
+  }
+
   return {
     comecar(vagaId) {
       const vaga = deps.vagas.get(vagaId); // Map: "__proto__" não acha nada
@@ -64,7 +77,7 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         const s = await darPasso(atual, resposta, deps.call, deps.timeoutMs);
         store.salvar(id, s, registroDa(s)); // a resposta fica salva antes de qualquer outra coisa
         if (!acabou(s)) return { pergunta: s.state.current!.question };
-        store.salvar(id, s, await aoEncerrar(s, id)); // avaliação (se falhar, fica sem nota)
+        store.salvar(id, s, await avaliarSemQuebrar(s, id)); // avaliação (se falhar, fica sem nota)
         return { fim: true };
       } finally {
         store.liberar(id); // a trava é solta mesmo se algo falhar

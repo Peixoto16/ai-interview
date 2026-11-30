@@ -82,3 +82,74 @@ test("VC-22: gerador de id que repete não sobrescreve outra sessão", () => {
   assert.throws(() => st.criar("outra", nova()), /repetido/);
   assert.equal(st.ler("repetido")?.vagaId, "backend");
 });
+
+// ---- Achados do robô no PR da Fase 7 ----
+
+// Relógio de mentira: o teste anda o tempo na mão, sem esperar 30 minutos de verdade.
+function relogio() {
+  let t = 1_000_000;
+  return { agora: () => t, andar: (ms: number) => (t += ms) };
+}
+const MIN = 60_000;
+const HORA = 60 * MIN;
+
+async function encerrada() {
+  // responde até o fim com o Claude falso (o harness encerra pelo portão ou pelo teto)
+  let s = nova();
+  for (let i = 0; i < 20 && !(s.state.done || !s.state.current); i++) s = await darPasso(s, resposta(i), claudeBom());
+  return s;
+}
+
+test("VC-25: sessão EM ANDAMENTO parada há mais de 30 min sai da memória e libera vaga no limite", () => {
+  const r = relogio();
+  const st = storeNaMemoria({ limite: 1, agora: r.agora });
+  const id = st.criar("backend", nova());
+  r.andar(30 * MIN); // exatamente 30 min: ainda fica
+  assert.throws(() => st.criar("backend", nova()), LotadoError);
+  assert.ok(st.ler(id));
+  r.andar(1);
+  const novo = st.criar("backend", nova()); // a parada saiu, coube a nova
+  assert.ok(novo);
+  assert.equal(st.ler(id), undefined);
+});
+
+test("VC-25: salvar conta como uso (sessão ativa não vence)", async () => {
+  const r = relogio();
+  const st = storeNaMemoria({ agora: r.agora });
+  const id = st.criar("backend", nova());
+  r.andar(25 * MIN);
+  const s = await darPasso(st.ler(id)!.sessao, resposta(0), claudeBom());
+  st.salvar(id, s, registroDa(s));
+  r.andar(25 * MIN); // 50 min desde a criação, 25 desde o último uso
+  assert.ok(st.ler(id));
+});
+
+test("VC-25: sessão ENCERRADA fica 24 h (para ver a nota) e depois sai", async () => {
+  const r = relogio();
+  const st = storeNaMemoria({ agora: r.agora });
+  const id = st.criar("backend", nova());
+  const s = await encerrada();
+  st.salvar(id, s, registroDa(s));
+  r.andar(24 * HORA);
+  assert.ok(st.ler(id), "encerrada ainda dentro das 24 h");
+  r.andar(1);
+  assert.equal(st.ler(id), undefined);
+});
+
+test("VC-25: sessão OCUPADA (avaliando) nunca vence", () => {
+  const r = relogio();
+  const st = storeNaMemoria({ limite: 1, agora: r.agora });
+  const id = st.criar("backend", nova());
+  st.ocupar(id);
+  r.andar(48 * HORA);
+  assert.ok(st.ler(id));
+  assert.throws(() => st.criar("backend", nova()), LotadoError);
+});
+
+test("store: congela uma CÓPIA; a vaga e a config de quem chamou continuam editáveis", () => {
+  const minhaVaga = structuredClone(vaga);
+  const minhaConfig = structuredClone(DEFAULT_CONFIG);
+  storeNaMemoria().criar("backend", comecarSessao(minhaVaga, minhaConfig, "fake"));
+  assert.equal(Object.isFrozen(minhaVaga), false);
+  assert.equal(Object.isFrozen(minhaConfig), false);
+});
