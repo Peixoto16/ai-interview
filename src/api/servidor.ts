@@ -1,0 +1,61 @@
+// A PORTA DA RUA (Fase 7): o servidor HTTP de verdade, com o `node:http` que já vem no Node.
+//
+// Só traduz: pedido HTTP → {metodo, caminho, corpo} → API (app.ts) → resposta JSON.
+// A única regra que mora aqui é o tamanho máximo do corpo (VC-23), contado em BYTES enquanto
+// os pedaços chegam: passou do limite, responde 413 e fecha a conexão, sem nem chamar a API.
+
+import { createServer } from "node:http";
+import type { Server, ServerResponse } from "node:http";
+import type { Pedido, Resposta } from "./app.ts";
+
+export const LIMITE_CORPO = 16_384; // 16 KB
+const CORTE_DURO = 1_048_576; // 1 MB: depois do 413, quem insiste em mandar perde a conexão
+
+function enviar(res: ServerResponse, r: Resposta): void {
+  if (res.headersSent) return;
+  res.writeHead(r.status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store", // resultado de entrevista não fica guardado em cache
+    "x-content-type-options": "nosniff",
+  });
+  res.end(JSON.stringify(r.corpo));
+}
+
+export function criarServidor(api: (p: Pedido) => Promise<Resposta>, op: { limiteCorpo?: number } = {}): Server {
+  const limite = op.limiteCorpo ?? LIMITE_CORPO;
+  return createServer((req, res) => {
+    const pedacos: Buffer[] = [];
+    let tamanho = 0;
+    let estourou = false;
+
+    req.on("data", (b: Buffer) => {
+      tamanho += b.length;
+      if (estourou) {
+        // Já respondeu 413: o resto que ainda chega é jogado fora (sem guardar). Cortar na hora faria o
+        // cliente perder a resposta (ECONNRESET); só corta à força se passar muito do limite.
+        if (tamanho > CORTE_DURO) req.destroy();
+        return;
+      }
+      if (tamanho > limite) {
+        estourou = true;
+        pedacos.length = 0; // não guarda nada
+        enviar(res, { status: 413, corpo: { erro: "pedido grande demais" } });
+        return;
+      }
+      pedacos.push(b);
+    });
+
+    req.on("end", async () => {
+      if (estourou) return;
+      try {
+        const corpo = Buffer.concat(pedacos).toString("utf8");
+        enviar(res, await api({ metodo: req.method ?? "", caminho: req.url ?? "", corpo }));
+      } catch (e) {
+        console.error(e); // o detalhe fica só aqui no servidor
+        enviar(res, { status: 500, corpo: { erro: "erro interno, tente de novo" } });
+      }
+    });
+
+    req.on("error", () => req.destroy()); // conexão caiu no meio: só larga
+  });
+}

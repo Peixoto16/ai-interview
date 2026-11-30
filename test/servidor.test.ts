@@ -1,0 +1,84 @@
+// VC-21/VC-23 (Fase 7): a casca HTTP de verdade (porta aleatória, no próprio computador).
+// A API aqui é falsa: o que se testa é o caminho pedido → API → resposta, e o limite de tamanho.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { criarServidor } from "../src/api/servidor.ts";
+import type { Pedido, Resposta } from "../src/api/app.ts";
+
+async function subir(api: (p: Pedido) => Promise<Resposta>, limiteCorpo?: number) {
+  const srv = criarServidor(api, { limiteCorpo });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const porta = (srv.address() as AddressInfo).port;
+  return { url: `http://127.0.0.1:${porta}`, porta, fechar: () => new Promise<void>((r) => srv.close(() => r())) };
+}
+
+test("VC-21: o pedido chega intacto na API e a resposta volta como JSON", async () => {
+  const recebidos: Pedido[] = [];
+  const s = await subir(async (p) => {
+    recebidos.push(p);
+    return { status: 201, corpo: { ok: "sim" } };
+  });
+  try {
+    const r = await fetch(`${s.url}/sessoes?x=1`, { method: "POST", body: '{"vagaId":"backend"}' });
+    assert.equal(r.status, 201);
+    assert.match(r.headers.get("content-type") ?? "", /application\/json/);
+    assert.deepEqual(await r.json(), { ok: "sim" });
+    assert.deepEqual(recebidos, [{ metodo: "POST", caminho: "/sessoes?x=1", corpo: '{"vagaId":"backend"}' }]);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-23: erro dentro da API vira 500 com frase curta, sem stack", async () => {
+  const s = await subir(async () => {
+    throw new Error("detalhe interno em /src/x.ts:10");
+  });
+  try {
+    const r = await fetch(`${s.url}/qualquer`);
+    assert.equal(r.status, 500);
+    const corpo = (await r.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(corpo), ["erro"]);
+    assert.doesNotMatch(JSON.stringify(corpo), /detalhe interno|\.ts/);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-23: corpo acima do limite (em vários pedaços) → 413, e a API nem é chamada", async () => {
+  let chamou = false;
+  const s = await subir(async () => {
+    chamou = true;
+    return { status: 200, corpo: {} };
+  }, 1000);
+  try {
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port: s.porta, method: "POST", path: "/sessoes" }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      let n = 0;
+      const mandar = () => {
+        if (n++ < 5) req.write("x".repeat(400), () => setImmediate(mandar));
+        else req.end();
+      };
+      mandar();
+    });
+    assert.equal(status, 413);
+    assert.equal(chamou, false);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-23: corpo dentro do limite contado em BYTES (acentos contam 2)", async () => {
+  const s = await subir(async (p) => ({ status: 200, corpo: { tamanho: p.corpo.length } }), 10);
+  try {
+    assert.equal((await fetch(s.url, { method: "POST", body: "ééééé" })).status, 200); // 10 bytes
+    assert.equal((await fetch(s.url, { method: "POST", body: "éééééé" })).status, 413); // 12 bytes
+  } finally {
+    await s.fechar();
+  }
+});

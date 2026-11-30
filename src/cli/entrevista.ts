@@ -8,15 +8,12 @@ import { createInterface } from "node:readline/promises";
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { DEFAULT_CONFIG } from "../harness/config.ts";
 import { replay } from "../harness/session.ts";
-import { runInterview, anexarAvaliacao } from "../loop/entrevista.ts";
+import { runInterview } from "../loop/entrevista.ts";
 import type { SessaoGravada } from "../loop/entrevista.ts";
+import { avaliarSeLiberado, lerDoDisco } from "../loop/avaliacao.ts";
 import { claudeCall, MODELO_PADRAO } from "../policy/claude.ts";
 import { parseVaga } from "../policy/context.ts";
 import type { Vaga } from "../policy/context.ts";
-import { avaliar } from "../judge/avaliador.ts";
-import { podeDarNota, exigirMesmoModelo, impressaoDoGabarito, arquivoDaCalibracao } from "../judge/calibracao.ts";
-import type { GoldenItem } from "../evals/agreement.ts";
-import { JUDGE_PROMPT_VERSION } from "../judge/context.ts";
 import { DIMENSIONS } from "../harness/types.ts";
 
 if (!process.env.ANTHROPIC_API_KEY) {
@@ -102,35 +99,13 @@ if (r.erros.length > 0) console.log(`Falhas da IA (viraram plano B): ${r.erros.j
 if (r.record.meta.model !== modelo) console.log(`Modelo que respondeu: ${r.record.meta.model}`);
 
 // A NOTA (VC-19/VC-20): só com calibração aprovada para este modelo e esta versão do avaliador.
-let registro = r.record;
-const arquivoCal = arquivoDaCalibracao(modelo, JUDGE_PROMPT_VERSION);
-// Arquivo quebrado (calibração ou gabarito) não derruba o fim da entrevista: só não libera a nota.
-let liberada: ReturnType<typeof podeDarNota>;
-try {
-  const calibracao: unknown = existsSync(arquivoCal) ? JSON.parse(readFileSync(arquivoCal, "utf8")) : undefined;
-  const gabarito = JSON.parse(readFileSync("evals/golden-set.json", "utf8")) as { itens: GoldenItem[] };
-  liberada = podeDarNota(calibracao, {
-    modelo,
-    promptVersion: JUDGE_PROMPT_VERSION,
-    gabarito: impressaoDoGabarito(gabarito.itens),
-  });
-} catch (e) {
-  liberada = {
-    ok: false,
-    motivo: `não deu para ler a calibração ou o gabarito: ${e instanceof Error ? e.message : String(e)}`,
-  };
-}
-if (!liberada.ok) {
-  console.log(`Nota: não liberada (${liberada.motivo}).`);
+// A mesma função que o servidor usa (avaliarSeLiberado); arquivo quebrado só não libera a nota.
+const fim = await avaliarSeLiberado(r.sessao, arquivo, { call: claudeCall({ modelo }), ler: () => lerDoDisco(modelo) });
+const registro = fim.registro;
+const av = fim.av;
+if (!fim.liberada || !av) {
+  console.log(`Nota: não liberada (${fim.motivo}).`);
 } else {
-  console.log("\nAvaliando...");
-  const transcricao = s.turns.map((t) => ({ pergunta: t.question, resposta: t.answer }));
-  // Quem respondeu tem que ser um modelo medido na calibração (o nome pedido é um apelido).
-  const av = exigirMesmoModelo(
-    await avaliar({ id: arquivo, vaga: vaga.titulo, transcricao }, claudeCall({ modelo })),
-    liberada.modelos,
-  );
-  registro = anexarAvaliacao(r.record, s, DEFAULT_CONFIG, av, JUDGE_PROMPT_VERSION);
   if (av.ok) {
     console.log(`\nNOTA FINAL: ${registro.result.finalScore} / 100   (calculada pelo código a partir das notas abaixo)`);
     for (const d of DIMENSIONS) console.log(`  ${d.padEnd(16)} ${av.scores[d]}/5   prova: "${av.provas[d]}"`);
