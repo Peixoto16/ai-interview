@@ -1,4 +1,5 @@
 // ROUTER: a "recepcionista". Olha o método e o endereço do pedido e manda para o controller certo.
+//   GET  /vagas                   → controller.vagas (a lista da tela)
 //   POST /sessoes                 → controller.comecar
 //   POST /sessoes/<id>/respostas  → controller.responder
 //   GET  /sessoes/<id>            → controller.ver
@@ -17,6 +18,7 @@ export function criarRouter(ct: ControllerDeSessoes, aoErro: (e: unknown) => voi
   async function rotear(p: Pedido): Promise<Resposta> {
     const metodo = String(p.metodo).toUpperCase();
     const caminho = String(p.caminho).split("?")[0]; // a query (?a=1) é ignorada
+    if (caminho === "/vagas") return metodo === "GET" ? ct.vagas() : naoPermitido();
     if (caminho === "/sessoes") return metodo === "POST" ? ct.comecar(p.corpo) : naoPermitido();
     const partes = caminho.split("/"); // "", "sessoes", id, ["respostas"]
     if (partes[1] !== "sessoes" || !UUID.test(partes[2] ?? "")) return naoEncontrada();

@@ -50,6 +50,14 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-24 ENQUANTO uma resposta de uma sessão está sendo processada, outra resposta para a mesma sessão DEVE receber 409 e NÃO DEVE mudar nada. A trava DEVE ser solta mesmo se o processamento falhar.
 - VC-25 Nenhuma resposta do servidor DEVE conter a chave da API, a saída bruta da IA, contadores ou o detalhe das bandeiras. No fim, o candidato vê só a nota final, a nota por área e se a entrevista vai para revisão humana. As sessões ficam num store atrás de uma interface (criar, ler, salvar), em memória na v1, com no máximo 1000 sessões (acima disso, 503). Sessões vencem para o store não lotar para sempre: em andamento sem uso há mais de 30 min sai; encerrada fica 24 h (para o candidato ver a nota) e sai; ocupada (avaliando) nunca sai. Se faltar a nota de alguma das 4 áreas, o candidato vê `notas: null` e a entrevista vai para revisão humana. SE a avaliação do fim falhar, ENTÃO o candidato DEVE receber o fim normal (`{fim: true}`), e a sessão DEVE ficar gravada sem nota, com o motivo (só no servidor), e ir para revisão humana.
 
+### Fase 8: a tela (frontend)
+- VC-26 `GET /vagas` DEVE devolver só `id`, `titulo` e `descricao` de cada vaga, em ordem de `id`, e NÃO DEVE devolver as perguntas da vaga. Outro método: 405.
+- VC-27 O servidor DEVE entregar a tela só a partir dos arquivos de `web/dist/` (o build da tela) lidos na partida (o `index.html` em `/` e os `.js` e `.css`, sem arquivos ocultos), só com `GET`, com os cabeçalhos de segurança (CSP sem nada inline, nosniff, no-referrer, no-store). O caminho do pedido NUNCA vira caminho de disco. Qualquer outro caminho fora da API: 404.
+- VC-28 A tela NÃO DEVE conter a chave, NÃO DEVE falar com outro endereço além do próprio servidor (só caminhos relativos) e NÃO DEVE importar nada de `src/`.
+- VC-29 Texto vindo do servidor (pergunta, erro, título) DEVE ser mostrado como texto, nunca interpretado como HTML (`dangerouslySetInnerHTML`, `innerHTML` e afins são proibidos).
+- VC-30 A tela NÃO DEVE decidir nada da entrevista: mostra a pergunta do servidor e só mostra o fim quando o servidor diz `fim`. ENQUANTO envia, NÃO DEVE enviar de novo. Resposta vazia ou acima de 4000 caracteres não é enviada. SE o envio falhar, ENTÃO o texto digitado DEVE continuar na caixa.
+- VC-31 O frontend (React, `web/src/`) DEVE respeitar as camadas: `dominio/` não importa nada; só `api/cliente.js` usa `fetch`; `telas/` e `componentes/` importam só `react`, `dominio/` e `componentes/`; só `App.jsx` e `main.jsx` importam `api/`, `controlador/` e `estado/`; endereço, histórico, tema salvo e tema do sistema só em `main.jsx`; sem estilo inline. Conferido por teste.
+
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set
 → 5 policy e judge (LLM) → 6 segurança/ferramentas → 7 rotas + loop → 8 tela → 9 ADR/probe.

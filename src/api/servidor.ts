@@ -3,10 +3,13 @@
 // Só traduz: pedido HTTP → {metodo, caminho, corpo} → API (app.ts) → resposta JSON.
 // A única regra que mora aqui é o tamanho máximo do corpo (VC-23), contado em BYTES enquanto
 // os pedaços chegam: passou do limite, responde 413 e fecha a conexão, sem nem chamar a API.
+// Fase 8: também entrega a tela (`estaticos/tela.ts`), sem chamar a API.
 
 import { createServer } from "node:http";
 import type { Server, ServerResponse } from "node:http";
 import type { Pedido, Resposta } from "./app.ts";
+import { CABECALHOS_DA_TELA } from "./estaticos/tela.ts";
+import type { Arquivo } from "./estaticos/tela.ts";
 
 export const LIMITE_CORPO = 16_384; // 16 KB
 const CORTE_DURO = 1_048_576; // 1 MB: depois do 413, quem insiste em mandar perde a conexão
@@ -21,9 +24,21 @@ function enviar(res: ServerResponse, r: Resposta): void {
   res.end(JSON.stringify(r.corpo));
 }
 
-export function criarServidor(api: (p: Pedido) => Promise<Resposta>, op: { limiteCorpo?: number } = {}): Server {
+export function criarServidor(
+  api: (p: Pedido) => Promise<Resposta>,
+  op: { limiteCorpo?: number; tela?: ReadonlyMap<string, Arquivo> } = {},
+): Server {
   const limite = op.limiteCorpo ?? LIMITE_CORPO;
   return createServer((req, res) => {
+    // A tela: só GET e só caminho que está na lista lida na partida (VC-27). O resto vai para a API.
+    const arquivo = req.method === "GET" ? op.tela?.get((req.url ?? "").split("?")[0]) : undefined;
+    if (arquivo) {
+      res.writeHead(200, { ...CABECALHOS_DA_TELA, "content-type": arquivo.tipo });
+      res.end(arquivo.conteudo);
+      req.resume(); // descarta um eventual corpo, sem guardar
+      return;
+    }
+
     const pedacos: Buffer[] = [];
     let tamanho = 0;
     let estourou = false;

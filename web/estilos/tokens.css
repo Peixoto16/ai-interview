@@ -1,0 +1,47 @@
+/* TOKENS: as cores e medidas da tela, num lugar só. Tema claro em :root; escuro em [data-tema].
+   Sem escolha salva ainda (antes do main.jsx rodar), segue o sistema para não "piscar". */
+
+:root {
+  --fundo: #f6f5f2;
+  --cartao: #ffffff;
+  --texto: #1d1d1b;
+  --suave: #6b6a66;
+  --borda: #e2e0da;
+  --acento: #1f5f4a;
+  --acento-claro: #e6f0ec;
+  --alerta: #8a5a00;
+  --alerta-fundo: #fff4dc;
+  --raio: 10px;
+  --raio-grande: 12px;
+  --fonte: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+
+:root[data-tema="escuro"] {
+  --fundo: #161615;
+  --cartao: #1f1f1d;
+  --texto: #ecebe6;
+  --suave: #a3a19a;
+  --borda: #33322e;
+  --acento: #7cc4a6;
+  --acento-claro: #1f2f29;
+  --alerta: #f0c36a;
+  --alerta-fundo: #2e2616;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema]) {
+    --fundo: #161615;
+    --cartao: #1f1f1d;
+    --texto: #ecebe6;
+    --suave: #a3a19a;
+    --borda: #33322e;
+    --acento: #7cc4a6;
+    --acento-claro: #1f2f29;
+    --alerta: #f0c36a;
+    --alerta-fundo: #2e2616;
+    color-scheme: dark;
+  }
+}

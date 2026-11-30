@@ -27,6 +27,7 @@ function traduzir(e: unknown): Resposta {
 }
 
 export interface ControllerDeSessoes {
+  vagas(): Promise<Resposta>;
   comecar(corpo: string): Promise<Resposta>;
   responder(id: string, corpo: string): Promise<Resposta>;
   ver(id: string): Promise<Resposta>;
@@ -34,6 +35,10 @@ export interface ControllerDeSessoes {
 
 export function criarControllerDeSessoes(servico: ServicoDeEntrevista): ControllerDeSessoes {
   return {
+    async vagas() {
+      return resposta(200, { vagas: servico.listarVagas() });
+    },
+
     async comecar(corpo) {
       const c = lerComecar(corpo);
       if (!c.ok) return erro(400, c.erro);

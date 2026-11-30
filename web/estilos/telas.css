@@ -1,0 +1,49 @@
+/* TELAS: o layout de cada tela (uma coluna de até 720 px). */
+
+.pagina {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 26px 28px 40px;
+}
+
+.topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.topo__titulo { font-size: 17px; font-weight: 700; }
+.topo__direita { display: flex; gap: 10px; align-items: center; }
+.topo__direita small { color: var(--suave); }
+
+.sub { color: var(--suave); margin: 0 0 18px; }
+
+.acoes {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  gap: 12px;
+}
+.acoes small { color: var(--suave); }
+
+.centro { text-align: center; padding: 36px 0 20px; }
+
+.nota { font-size: 44px; font-weight: 700; margin: 4px 0 2px; }
+
+.areas { list-style: none; padding: 0; margin: 18px 0; }
+.areas__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.areas__valor { display: flex; align-items: center; }
+.areas__numero { color: var(--suave); font-size: 14px; margin-left: 10px; min-width: 32px; text-align: right; }
+
+@media (max-width: 520px) {
+  .pagina { padding: 18px 16px 32px; }
+  .vaga { flex-direction: column; }
+}

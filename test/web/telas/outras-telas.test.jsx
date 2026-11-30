@@ -1,0 +1,85 @@
+// Fase 8b: as telas de vagas, "calculando" e resultado, e os componentes (tema, aviso), em React.
+import { test, expect, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { VagasTela } from "../../../web/src/telas/vagas.tela.jsx";
+import { AvaliandoTela } from "../../../web/src/telas/avaliando.tela.jsx";
+import { ResultadoTela } from "../../../web/src/telas/resultado.tela.jsx";
+import { BotaoTema } from "../../../web/src/componentes/botao-tema.jsx";
+import { estado, HOSTIL, nada } from "./apoio-telas.js";
+
+afterEach(cleanup);
+
+const VAGAS = [
+  { id: "backend", titulo: "Engenharia Backend", descricao: "APIs" },
+  { id: "dados", titulo: HOSTIL, descricao: HOSTIL },
+];
+
+test("vagas: lista as vagas e Começar chama aoComecar com o id", () => {
+  const aoComecar = vi.fn();
+  const { container } = render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS })} aoComecar={aoComecar} aoTrocarTema={nada} />);
+  expect(screen.getByText("Engenharia Backend")).toBeTruthy();
+  expect(container.querySelector("img")).toBeNull(); // VC-29: título hostil vira texto
+  fireEvent.click(screen.getAllByRole("button", { name: "Começar" })[0]);
+  expect(aoComecar).toHaveBeenCalledWith("backend");
+});
+
+test("vagas: sem vagas e sem erro mostra o aviso de lista vazia; com erro mostra o erro", () => {
+  render(<VagasTela estado={estado({ tela: "vagas" })} aoComecar={nada} aoTrocarTema={nada} />);
+  expect(screen.getByText("Nenhuma vaga disponível no momento.")).toBeTruthy();
+  cleanup();
+  render(<VagasTela estado={estado({ tela: "vagas", erro: "Sem conexão com o servidor. Tente de novo." })} aoComecar={nada} aoTrocarTema={nada} />);
+  expect(screen.getByRole("alert").textContent).toBe("Sem conexão com o servidor. Tente de novo.");
+  expect(screen.queryByText("Nenhuma vaga disponível no momento.")).toBeNull();
+});
+
+test("vagas: Começar fica desligado enquanto começa", () => {
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, enviando: true })} aoComecar={nada} aoTrocarTema={nada} />);
+  for (const b of screen.getAllByRole("button", { name: "Começar" })) expect(b.disabled).toBe(true);
+});
+
+test("avaliando: mostra 'Calculando a sua nota…' e o aviso quando há erro", () => {
+  render(<AvaliandoTela estado={estado({ tela: "avaliando", erro: "A nota está demorando." })} aoTrocarTema={nada} />);
+  expect(screen.getByText("Calculando a sua nota…")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("A nota está demorando.");
+});
+
+test("resultado: nota e 4 áreas com n/5", () => {
+  const resultado = {
+    nota: "78 de 100",
+    areas: [
+      { nome: "Profundidade técnica", nota: 4 },
+      { nome: "Resolução de problemas", nota: 4 },
+      { nome: "Comunicação", nota: 3 },
+      { nome: "Aderência à vaga", nota: 5 },
+    ],
+    revisaoHumana: false,
+  };
+  const aoNova = vi.fn();
+  render(<ResultadoTela estado={estado({ tela: "resultado", resultado })} aoNova={aoNova} aoTrocarTema={nada} />);
+  expect(screen.getByText("78 de 100")).toBeTruthy();
+  expect(screen.getByText("Comunicação")).toBeTruthy();
+  expect(screen.getByText("3/5")).toBeTruthy();
+  expect(screen.queryByText(/revisada por uma pessoa/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Nova entrevista" }));
+  expect(aoNova).toHaveBeenCalledTimes(1);
+});
+
+test("resultado: sem nota mostra 'sem nota', áreas indisponíveis e o aviso de revisão humana", () => {
+  const resultado = { nota: "sem nota", areas: null, revisaoHumana: true };
+  render(<ResultadoTela estado={estado({ tela: "resultado", resultado })} aoNova={nada} aoTrocarTema={nada} />);
+  expect(screen.getByText("sem nota")).toBeTruthy();
+  expect(screen.getByText("Notas por área: ainda não disponíveis.")).toBeTruthy();
+  expect(screen.getByText("Esta entrevista vai ser revisada por uma pessoa antes da nota final.")).toBeTruthy();
+});
+
+test("botão de tema: rótulo e aria-label pelo tema; clique chama aoTrocar", () => {
+  const aoTrocar = vi.fn();
+  render(<BotaoTema tema="claro" aoTrocar={aoTrocar} />);
+  const b = screen.getByRole("button", { name: "Mudar para o tema escuro" });
+  expect(b.textContent).toBe("☾ Escuro");
+  fireEvent.click(b);
+  expect(aoTrocar).toHaveBeenCalledTimes(1);
+  cleanup();
+  render(<BotaoTema tema="escuro" aoTrocar={nada} />);
+  expect(screen.getByRole("button", { name: "Mudar para o tema claro" }).textContent).toBe("☀ Claro");
+});

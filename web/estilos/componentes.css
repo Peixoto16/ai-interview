@@ -1,0 +1,98 @@
+/* COMPONENTES: as peças reaproveitadas (botões, cartão de vaga, pergunta, campo, aviso). */
+
+/* botões */
+.botao {
+  font: 600 15px var(--fonte);
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 18px;
+  background: var(--acento);
+  color: var(--cartao);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.botao:disabled { opacity: .5; cursor: not-allowed; }
+.botao--secundario { background: transparent; color: var(--acento); border: 1px solid var(--borda); }
+
+.botao-tema {
+  font: 600 13px var(--fonte);
+  background: var(--cartao);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.botao-tema:hover { border-color: var(--acento); }
+
+/* cartão de vaga */
+.vaga {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--cartao);
+  padding: 16px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.vaga p { margin: 0; color: var(--suave); font-size: 14px; }
+
+/* a pergunta da entrevistadora */
+.pergunta {
+  background: var(--acento-claro);
+  border-radius: var(--raio);
+  padding: 16px 18px;
+  font-size: 17px;
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+}
+.pergunta__rotulo {
+  display: block;
+  font-size: 12px;
+  color: var(--suave);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+/* campo de resposta */
+.campo {
+  width: 100%;
+  min-height: 130px;
+  font: inherit;
+  color: var(--texto);
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 12px;
+  resize: vertical;
+}
+
+/* aviso (erro, revisão humana) */
+.aviso {
+  background: var(--alerta-fundo);
+  color: var(--alerta);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+
+/* rodinha do "calculando" */
+.roda {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 4px solid var(--borda);
+  border-top-color: var(--acento);
+  margin: 0 auto 16px;
+  animation: gira 1s linear infinite;
+}
+@keyframes gira { to { transform: rotate(360deg); } }
+
+/* nota de 1 a 5 em quadradinhos */
+.pontos { display: flex; gap: 4px; }
+.pontos__item { width: 12px; height: 12px; border-radius: 3px; background: var(--borda); }
+.pontos__item--cheio { background: var(--acento); }

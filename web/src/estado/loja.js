@@ -1,0 +1,64 @@
+// ESTADO · loja: a "comanda" da tela. Um objeto só com tudo o que a tela mostra agora.
+// Quem quer saber de mudanças assina; ninguém mexe no estado por fora (o que sai é congelado).
+
+/**
+ * @typedef {{
+ *   tela: "carregando" | "vagas" | "entrevista" | "avaliando" | "resultado",
+ *   vagas: { id: string, titulo: string, descricao: string }[],
+ *   vagaTitulo: string | null,
+ *   sessionId: string | null,
+ *   pergunta: string | null,
+ *   rascunho: string,
+ *   enviando: boolean,
+ *   erro: string | null,
+ *   resultado: { nota: string, areas: { nome: string, nota: number }[] | null, revisaoHumana: boolean } | null,
+ *   tema: "claro" | "escuro",
+ *   consultas: number,
+ * }} Estado
+ */
+
+/** @template T @param {T} o @returns {T} */
+function congelar(o) {
+  if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) congelar(v);
+  }
+  return o;
+}
+
+/** @type {Readonly<Estado>} */
+export const ESTADO_INICIAL = congelar({
+  tela: "carregando",
+  vagas: [],
+  vagaTitulo: null,
+  sessionId: null,
+  pergunta: null,
+  rascunho: "",
+  enviando: false,
+  erro: null,
+  resultado: null,
+  tema: "claro",
+  consultas: 0,
+});
+
+/** @param {Estado} inicial */
+export function criarLoja(inicial) {
+  /** @type {Estado} */
+  let atual = congelar(structuredClone(inicial));
+  /** @type {Set<(e: Estado) => void>} */
+  const assinantes = new Set();
+
+  return {
+    ler: () => atual,
+    /** @param {Partial<Estado>} parcial */
+    mudar(parcial) {
+      atual = congelar(structuredClone({ ...atual, ...parcial }));
+      for (const fn of assinantes) fn(atual);
+    },
+    /** @param {(e: Estado) => void} fn @returns {() => void} */
+    assinar(fn) {
+      assinantes.add(fn);
+      return () => void assinantes.delete(fn);
+    },
+  };
+}

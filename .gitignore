@@ -4,3 +4,4 @@ sessoes/
 .env.*
 !.env.example
 .claude/settings.local.json
+web/dist/

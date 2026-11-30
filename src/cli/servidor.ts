@@ -11,6 +11,7 @@ import type { Vaga } from "../policy/context.ts";
 import { storeNaMemoria } from "../store/sessoes.ts";
 import { criarApi } from "../api/app.ts";
 import { criarServidor } from "../api/servidor.ts";
+import { exigirTela } from "./tela-construida.ts";
 import { avaliarSeLiberado, lerDoDisco } from "../loop/avaliacao.ts";
 
 if (!process.env.ANTHROPIC_API_KEY) {
@@ -51,7 +52,17 @@ const api = criarApi({
   },
 });
 
-criarServidor(api).listen(porta, "127.0.0.1", () => {
-  console.log(`Servidor no ar: http://127.0.0.1:${porta}   (modelo: ${modelo}; vagas: ${[...vagas.keys()].join(", ")})`);
+// A tela (Fases 8 e 8b): o build do React (web/dist/) é lido agora, uma vez. Sem build: avisa e não liga.
+let tela;
+try {
+  tela = exigirTela();
+} catch (e) {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exit(1);
+}
+
+criarServidor(api, { tela }).listen(porta, "127.0.0.1", () => {
+  console.log(`Servidor no ar: http://127.0.0.1:${porta}/   (modelo: ${modelo}; vagas: ${[...vagas.keys()].join(", ")})`);
+  console.log("Abra esse endereço no navegador para fazer a entrevista.");
   console.log("Ctrl+C desliga (as entrevistas em andamento ficam na memória e se perdem).");
 });

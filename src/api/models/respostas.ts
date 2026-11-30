@@ -19,6 +19,13 @@ export interface ResultadoVisivel {
   revisaoHumana: boolean; // bandeira, entrevista incompleta ou sem nota
 }
 
+// O que a tela vê de cada vaga na lista (VC-26): sem as perguntas da vaga.
+export interface VagaVisivel {
+  id: string;
+  titulo: string;
+  descricao: string;
+}
+
 export type SituacaoDto =
   | { encerrada: false; pergunta: string }
   | { encerrada: true; avaliando: true } // a última resposta chegou e a nota está sendo calculada
