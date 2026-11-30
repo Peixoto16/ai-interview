@@ -1,0 +1,30 @@
+// A API MONTADA (Fase 7, VC-21..VC-25): junta as camadas, de fora para dentro.
+//
+//   servidor.ts (HTTP de verdade)
+//     → router            escolhe pelo endereço          (a recepcionista)
+//       → controller      confere o formato, traduz erro  (o garçom)
+//         → service       trava, passo, salva, avalia     (o chefe de cozinha)
+//           → store       guarda e busca as sessões       (a despensa)
+//           → loop/harness  as regras da entrevista       (a receita: ninguém muda)
+//
+// Quem usa a API só conhece `criarApi`: entra {metodo, caminho, corpo}, sai {status, corpo}.
+
+import type { Pedido, Resposta } from "./models/http.ts";
+import { criarServicoDeEntrevista } from "./services/entrevista.service.ts";
+import type { DepsDoServico } from "./services/entrevista.service.ts";
+import { criarControllerDeSessoes } from "./controllers/sessoes.controller.ts";
+import { criarRouter } from "./router.ts";
+
+export type { Pedido, Resposta } from "./models/http.ts";
+export { LIMITE_RESPOSTA } from "./models/pedidos.ts";
+
+export interface DepsDaApi extends DepsDoServico {
+  // Onde registrar erro interno (só no servidor; o candidato nunca vê). Padrão: console.error.
+  aoErro?: (e: unknown) => void;
+}
+
+export function criarApi(deps: DepsDaApi): (p: Pedido) => Promise<Resposta> {
+  const servico = criarServicoDeEntrevista(deps);
+  const controller = criarControllerDeSessoes(servico);
+  return criarRouter(controller, deps.aoErro ?? ((e) => console.error(e)));
+}

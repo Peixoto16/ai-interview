@@ -1,22 +1,18 @@
 // O LAÇO DA ENTREVISTA (Cap. 6): pergunta no ar → candidato responde → a IA propõe → o harness decide.
 //
 // Este arquivo NÃO decide nada sobre a entrevista: quem conta, confere follow-up e encerra é o
-// harness (`applyTurn`). Aqui só ficam os freios do laço:
-//   - no máximo uma chamada à IA por pergunta respondida (VC-16);
-//   - limite de tempo em cada chamada; se estourar, cancela o pedido; se der erro, plano B (VC-14);
-//   - tudo gravado, até a falha (com o texto que chegou), e entregue a cada turno (VC-17).
+// harness (`applyTurn`). O miolo de cada volta mora em `passo.ts` (darPasso), o mesmo que o servidor
+// usa (VC-21): uma chamada por resposta (VC-16), prazo com cancelamento e plano B (VC-14), tudo
+// gravado. Aqui fica só o jeito do terminal: esperar o teclado e entregar a sessão a cada turno (VC-17).
 
-import { FalhaDaIA } from "../llm/types.ts";
-import { comPrazo } from "../llm/envelope.ts";
 import type { LlmCall } from "../llm/types.ts";
 import type { InterviewConfig, InterviewState } from "../harness/types.ts";
-import type { RecordedTurn, SessionRecord } from "../harness/session.ts";
-import { validateConfig } from "../harness/config.ts";
-import { startInterview, applyTurn } from "../harness/turn.ts";
+import type { SessionRecord } from "../harness/session.ts";
 import { summarize } from "../harness/session.ts";
-import { buildInterviewerRequest, PROMPT_VERSION } from "../policy/context.ts";
 import type { Vaga } from "../policy/context.ts";
 import type { ResultadoAvaliacao } from "../judge/avaliador.ts";
+import { comecarSessao, darPasso, registroDa, acabou } from "./passo.ts";
+import type { SessaoEmAndamento } from "./passo.ts";
 
 export interface FalhaGravada {
   turno: number;
@@ -54,6 +50,7 @@ export interface OpcoesEntrevista {
 }
 
 export interface ResultadoEntrevista {
+  sessao: SessaoEmAndamento; // a pasta inteira (para a avaliação do fim)
   state: InterviewState;
   record: SessaoGravada;
   chamadas: number;
@@ -61,58 +58,15 @@ export interface ResultadoEntrevista {
 }
 
 export async function runInterview(op: OpcoesEntrevista): Promise<ResultadoEntrevista> {
-  validateConfig(op.config);
-  const prazo = op.timeoutMs ?? 45_000;
-  let state = startInterview(op.vaga);
-  const turns: RecordedTurn[] = [];
-  const falhas: FalhaGravada[] = [];
-  let modeloQueRespondeu: string | undefined;
-
-  const montarRegistro = (): SessaoGravada => ({
-    job: { openingQuestion: op.vaga.openingQuestion, fallbackQuestion: op.vaga.fallbackQuestion },
-    config: op.config,
-    turns: [...turns],
-    dimensionScores: null, // a nota chega na 2a etapa (o avaliador)
-    result: summarize(state, null, op.config),
-    meta: {
-      model: modeloQueRespondeu ?? op.model,
-      modeloPedido: op.model,
-      promptVersion: PROMPT_VERSION,
-      falhas: [...falhas],
-    },
-  });
-
-  // Freio duro: mesmo se algo der muito errado, nunca passa do teto de perguntas.
-  for (let volta = 0; volta < op.config.maxQuestions && !state.done && state.current; volta++) {
-    const pergunta = state.current.question;
-    const answer = await op.ask(pergunta);
-
-    // A IA vê a conversa INCLUINDO a resposta que acabou de chegar, e propõe a próxima.
-    const conversa = [
-      ...state.turns.map((t) => ({ pergunta: t.question, resposta: t.answer })),
-      { pergunta, resposta: answer },
-    ];
-    let proposal: unknown = null;
-    const desligar = new AbortController();
-    try {
-      const pedido = { ...buildInterviewerRequest(op.vaga, conversa), signal: desligar.signal };
-      const resposta = await comPrazo(op.call(pedido), prazo, desligar);
-      proposal = resposta.saida;
-      modeloQueRespondeu = resposta.modelo;
-    } catch (e) {
-      const falha: FalhaGravada = { turno: turns.length + 1, motivo: e instanceof Error ? e.message : String(e) };
-      if (e instanceof FalhaDaIA) falha.bruto = e.bruto;
-      falhas.push(falha);
-      // proposal fica null → o harness não aceita → pergunta de reserva (plano B)
-    }
-
-    turns.push({ proposal, answer });
-    state = applyTurn(state, proposal, answer, op.config);
-    op.aoTurno?.(montarRegistro());
+  // O terminal usa o MESMO passo do servidor (VC-21): espera o teclado, dá um passo, salva.
+  let s = comecarSessao(op.vaga, op.config, op.model);
+  while (!acabou(s) && s.state.current) {
+    const answer = await op.ask(s.state.current.question);
+    s = await darPasso(s, answer, op.call, op.timeoutMs);
+    op.aoTurno?.(registroDa(s));
   }
-
-  const erros = falhas.map((f) => `turno ${f.turno}: ${f.motivo}`);
-  return { state, record: montarRegistro(), chamadas: turns.length, erros };
+  const erros = s.falhas.map((f) => `turno ${f.turno}: ${f.motivo}`);
+  return { sessao: s, state: s.state, record: registroDa(s), chamadas: s.turns.length, erros };
 }
 
 // Junta a avaliação à sessão. A nota final é calculada pelo CÓDIGO (summarize → finalScore),

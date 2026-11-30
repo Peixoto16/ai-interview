@@ -43,6 +43,13 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-20 O sistema NÃO DEVE dar nota com a IA avaliadora a menos que exista uma calibração gravada aprovada pelo portão (VC-13) para o MESMO modelo, a MESMA versão do pedido do avaliador e o MESMO gabarito (impressão digital do golden set). O modelo que RESPONDEU a avaliação DEVE ser um dos que responderam na calibração; senão, sem nota. Cada modelo e versão tem a sua calibração (uma não apaga a outra). Qualquer falha numa entrevista do gabarito durante a calibração DEVE reprovar.
 - VC-18 A vaga lida de arquivo é dado de fora: DEVE ter exatamente `titulo`, `descricao`, `openingQuestion` e `fallbackQuestion`, todos texto não vazio; senão, erro claro apontando o campo.
 
+### Fase 7: o servidor (backend)
+- VC-21 A rota NÃO DEVE decidir nada da entrevista (contar, encerrar, follow-up, nota): ela só confere o formato do pedido, chama o passo do laço (o mesmo do terminal) e devolve. O passo DEVE gerar a mesma sessão gravada que o laço do terminal para as mesmas respostas e as mesmas saídas da IA.
+- VC-22 O `sessionId` DEVE ser gerado pelo servidor (aleatório) e vir só do caminho da rota. A vaga da sessão DEVE vir do registro da sessão no servidor. Corpo com chave fora do formato (ex.: `sessionId`, `vagaId` na resposta) DEVE ser recusado com 400.
+- VC-23 SE o pedido for inválido (JSON quebrado, corpo acima de 16 KB, resposta vazia ou acima de 4000 caracteres, vaga desconhecida), ENTÃO 400 (ou 413 para corpo grande); sessão inexistente: 404; resposta para sessão encerrada: 409. A resposta de erro DEVE ser só uma frase curta, sem detalhe interno.
+- VC-24 ENQUANTO uma resposta de uma sessão está sendo processada, outra resposta para a mesma sessão DEVE receber 409 e NÃO DEVE mudar nada. A trava DEVE ser solta mesmo se o processamento falhar.
+- VC-25 Nenhuma resposta do servidor DEVE conter a chave da API, a saída bruta da IA, contadores ou o detalhe das bandeiras. No fim, o candidato vê só a nota final, a nota por área e se a entrevista vai para revisão humana. As sessões ficam num store atrás de uma interface (criar, ler, salvar), em memória na v1, com no máximo 1000 sessões (acima disso, 503).
+
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set
 → 5 policy e judge (LLM) → 6 segurança/ferramentas → 7 rotas + loop → 8 tela → 9 ADR/probe.
