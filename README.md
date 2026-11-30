@@ -31,23 +31,35 @@ Uma IA é criativa, mas não é confiável: ela pode querer encerrar a entrevist
 | 5 | Integração com Claude: entrevistador e avaliador (com calibração) no terminal | feito |
 | 6 | Ferramentas da IA seguras: presas à vaga, só leitura, sem ID, argumentos estritos (ainda não ligadas ao Claude) | feito |
 | 7 | Backend: servidor em Node com rotas em camadas (router, controller, service, models), sessões em memória, nota no fim | feito |
-| 8 a 10 | Tela, ADR, fronteira | planejado |
+| 8 | Tela no navegador: frontend em camadas (domínio, api, estado, controlador, telas), servido pelo mesmo servidor | feito |
+| 9 e 10 | ADR com probe, fronteira | planejado |
 
-O Claude conduz a entrevista e dá as notas por área, no terminal ou pelo servidor (`npm run servidor`); o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. Ainda não tem tela (Fase 8). O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
+O Claude conduz a entrevista e dá as notas por área, no terminal ou no navegador (`npm run servidor` e abrir `http://127.0.0.1:3000/`); o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. A tela só mostra o que o servidor manda: não conta perguntas nem decide o fim. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Como rodar
 
-Requisitos: [Node.js](https://nodejs.org) 22 ou mais novo (testado na v26). Uma dependência: o SDK oficial da Anthropic.
+Requisitos: [Node.js](https://nodejs.org) 22 ou mais novo (testado na v26). Dependências: o SDK oficial da Anthropic (servidor) e o React (tela); para construir e testar a tela, o Vite e o Vitest.
 
 ```bash
 npm install
-npm test             # os testes usam um "Claude falso": sem rede e sem custo
+npm test             # constrói a tela e roda todos os testes (Claude falso: sem rede e sem custo)
+npm run build        # constrói a tela (React) em web/dist/: rode antes do servidor
 npm run calibrar     # o Claude avaliador corrige o gabarito; só aprovado ele pode dar nota (custa centavos)
 npm run entrevista   # entrevista de verdade no terminal (precisa de ANTHROPIC_API_KEY no .env)
-npm run servidor     # o backend em http://127.0.0.1:3000 (só no seu computador)
+npm run servidor     # servidor + tela: abra http://127.0.0.1:3000/ no navegador (só no seu computador)
+npm run web:dev      # a tela com recarga automática enquanto você edita (com o servidor ligado em outro terminal)
 ```
 
 No Windows (PowerShell), use `npm.cmd` no lugar de `npm`.
+
+### Testar a tela sem gastar nada (PowerShell)
+
+Com uma chave falsa e a IA apontada para um endereço que não existe, toda pergunta vira a pergunta de reserva (plano B). Dá para fazer a entrevista inteira no navegador sem custo:
+
+```powershell
+npm.cmd run build
+$env:ANTHROPIC_API_KEY="falsa"; $env:ANTHROPIC_BASE_URL="http://127.0.0.1:9"; npm.cmd run servidor
+```
 
 ### Conversando com o servidor (PowerShell)
 
@@ -60,6 +72,7 @@ Invoke-RestMethod "http://127.0.0.1:3000/sessoes/$($s.sessionId)"   # a pergunta
 
 | Rota | Corpo | Resposta |
 |---|---|---|
+| `GET /vagas` | — | `200 {vagas: [{id, titulo, descricao}]}` |
 | `POST /sessoes` | `{"vagaId": "backend"}` | `201 {sessionId, pergunta}` |
 | `POST /sessoes/<id>/respostas` | `{"resposta": "..."}` (até 4000 caracteres) | `200 {pergunta}` ou `200 {fim: true}` |
 | `GET /sessoes/<id>` | — | `{encerrada: false, pergunta}` ou `{encerrada: true, resultado: {finalScore, notas, revisaoHumana}}` |
@@ -68,7 +81,7 @@ Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevis
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **235 testes**, incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **345 testes** (323 no `node --test` e 22 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -91,19 +104,34 @@ ai-interview/
 ├── src/store/          # onde ficam as sessões em andamento (memória, atrás de uma interface)
 ├── src/api/            # o backend, em camadas:
 │   ├── servidor.ts     #   a porta HTTP (node:http) e o limite de 16 KB
+│   ├── estaticos/      #   entrega o build da tela, web/dist/ (lido na partida; o caminho pedido nunca vira caminho de disco)
 │   ├── router.ts       #   endereço → controller (a recepcionista)
 │   ├── controllers/    #   confere o formato e traduz erro em código HTTP (o garçom)
 │   ├── services/       #   trava, passo, salva, avalia; não conhece HTTP (o chefe de cozinha)
 │   ├── models/         #   formatos de entrada e de saída, e os erros com nome
 │   └── app.ts          #   monta as camadas: criarApi
 ├── src/cli/            # `npm run entrevista`, `npm run calibrar` e `npm run servidor`
+├── web/                # a TELA em React (roda no navegador, nunca vê a chave), em camadas:
+│   ├── index.html      #   a casca (entrada do Vite)
+│   ├── vite.config.js  #   build em web/dist/ e o atalho de desenvolvimento
+│   ├── estilos/        #   tokens (cores e tema claro/escuro), base, componentes, telas
+│   ├── src/
+│   │   ├── main.jsx    #   liga tudo; único que mexe no navegador (endereço, tema salvo)
+│   │   ├── App.jsx     #   escolhe a tela pelo estado e repassa os cliques ao controlador
+│   │   ├── dominio/    #   regras puras da tela (testadas no Node)
+│   │   ├── api/        #   o único que fala com o servidor (caminho relativo, prazo de 90 s)
+│   │   ├── estado/     #   a "comanda" (loja.js) e a ponte com o React (usar-loja.js)
+│   │   ├── controlador/#   orquestra: clique → api → estado (não decide a entrevista)
+│   │   ├── telas/      #   vagas, entrevista, avaliando, resultado (.tela.jsx: só desenham)
+│   │   └── componentes/#   cabeçalho, botão de tema, aviso
+│   └── dist/           #   o build (gerado; fora do git)
 ├── vagas/              # as vagas (título, descrição, 1a pergunta, pergunta de reserva)
 ├── evals/              # golden set (o gabarito com nota humana) e o resultado da calibração
-├── test/               # um teste por critério da spec (nome cita o VC)
+├── test/               # um teste por critério da spec (nome cita o VC); test/web/ = a tela (*.test.jsx rodam no Vitest)
 ├── docs/
-│   ├── spec.md         # as regras da entrevista (VC-01 a VC-25)
+│   ├── spec.md         # as regras da entrevista (VC-01 a VC-31)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
-│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas não ligadas, backend em Node)
+│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas não ligadas, backend em Node, tela sem framework)
 │   ├── contrato-harness.md
 │   └── ROADMAP.md      # as fases do projeto
 └── .claude/            # regras, hook e agentes para o Claude Code trabalhar no projeto
@@ -123,6 +151,7 @@ Escritas em [docs/spec.md](docs/spec.md) como frases testáveis (formato EARS). 
 - A resposta do candidato é **dado não confiável**: nunca é seguida como instrução.
 - A chave da API fica só em `.env` (use `.env.example` como modelo). O arquivo `.env` nunca vai para o git.
 - Saída de IA entra como `unknown` e é validada antes de ser usada.
+- A tela nunca recebe a chave e só fala com o próprio servidor. Texto vindo do servidor é mostrado como texto (o React faz isso; `dangerouslySetInnerHTML` é proibido por teste), e a página tem CSP: o navegador só roda script deste servidor.
 
 ## Como contribuir
 

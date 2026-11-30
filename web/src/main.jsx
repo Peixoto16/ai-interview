@@ -1,0 +1,45 @@
+// MAIN: o ponto de entrada. Único lugar que mexe no navegador (endereço, histórico, tema salvo,
+// tema do sistema). Liga: cliente → api → loja → controlador, e entrega tudo ao <App/>.
+
+import { createRoot } from "react-dom/client";
+import "../estilos/tokens.css";
+import "../estilos/base.css";
+import "../estilos/componentes.css";
+import "../estilos/telas.css";
+import { criarCliente } from "./api/cliente.js";
+import { criarApiDaEntrevista } from "./api/entrevista.api.js";
+import { criarLoja, ESTADO_INICIAL } from "./estado/loja.js";
+import { criarControlador } from "./controlador/entrevista.controlador.js";
+import { App } from "./App.jsx";
+
+const CHAVE_DO_TEMA = "tema";
+
+/** O navegador de verdade, do jeito que o controlador espera. */
+const navegador = {
+  /** @param {string} h */
+  gravarHash: (h) => history.replaceState(null, "", h),
+  limparHash: () => history.replaceState(null, "", location.pathname + location.search),
+  /** @param {"claro" | "escuro"} t */
+  salvarTema: (t) => {
+    try {
+      localStorage.setItem(CHAVE_DO_TEMA, t);
+    } catch {
+      // navegador sem armazenamento (modo privado): o tema só não fica salvo
+    }
+  },
+  /** @param {number} ms @param {() => void} fn */
+  agendar: (ms, fn) => void setTimeout(fn, ms),
+};
+
+const loja = criarLoja(ESTADO_INICIAL);
+const controlador = criarControlador({ api: criarApiDaEntrevista(criarCliente()), loja, navegador });
+
+let temaSalvo = null;
+try {
+  temaSalvo = localStorage.getItem(CHAVE_DO_TEMA);
+} catch {
+  temaSalvo = null;
+}
+
+createRoot(/** @type {HTMLElement} */ (document.getElementById("app"))).render(<App loja={loja} controlador={controlador} />);
+void controlador.iniciar(location.hash, temaSalvo, matchMedia("(prefers-color-scheme: dark)").matches);

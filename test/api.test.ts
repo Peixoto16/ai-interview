@@ -287,3 +287,31 @@ test("VC-25: enquanto a avaliação do fim roda, o GET diz 'avaliando' (não mos
   assert.equal(depois.corpo.encerrada, true);
   assert.ok("resultado" in depois.corpo);
 });
+
+// ---- Fase 8: a lista de vagas para a tela ----
+
+test("VC-26: GET /vagas devolve id, titulo e descricao, em ordem de id", async () => {
+  const { pedir } = montar();
+  const r = await pedir("GET", "/vagas");
+  assert.equal(r.status, 200);
+  const vagas = r.corpo.vagas as Record<string, unknown>[];
+  assert.deepEqual(vagas.map((v) => v.id), ["backend", "dados"]);
+  assert.deepEqual(Object.keys(vagas[0]).sort(), ["descricao", "id", "titulo"]);
+  assert.equal(vagas[0].titulo, vaga.titulo);
+  assert.equal(vagas[1].descricao, outra.descricao);
+});
+
+test("VC-26: GET /vagas não vaza as perguntas da vaga", async () => {
+  const { pedir } = montar();
+  const tudo = JSON.stringify((await pedir("GET", "/vagas")).corpo);
+  for (const proibido of [vaga.openingQuestion, vaga.fallbackQuestion, outra.fallbackQuestion]) assert.ok(!tudo.includes(proibido));
+});
+
+test("VC-26: outro método em /vagas → 405", async () => {
+  const { pedir } = montar();
+  for (const m of ["POST", "PUT", "DELETE"]) {
+    const r = await pedir(m, "/vagas", "{}");
+    assert.equal(r.status, 405);
+    erroCurto(r);
+  }
+});

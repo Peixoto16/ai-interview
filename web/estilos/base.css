@@ -1,0 +1,30 @@
+/* BASE: o "chão" da página. Caixa, fonte, títulos, foco visível no teclado. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 16px/1.55 var(--fonte);
+}
+
+h2 { font-size: 20px; margin: 0 0 6px; }
+h3 { font-size: 16px; margin: 0 0 4px; }
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.carregando {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 28px;
+  color: var(--suave);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

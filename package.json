@@ -4,12 +4,23 @@
   "type": "module",
   "description": "AI interviewer: a IA propõe, o código decide.",
   "scripts": {
-    "test": "node --experimental-strip-types --no-warnings --test \"test/**/*.test.ts\"",
+    "build": "vite build web",
+    "web:dev": "vite web",
+    "test": "npm run build && node --experimental-strip-types --no-warnings --test \"test/**/*.test.ts\" && vitest run",
     "entrevista": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/entrevista.ts",
     "calibrar": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/calibrar.ts",
     "servidor": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/servidor.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0"
+    "@anthropic-ai/sdk": "1.14.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   }
 }

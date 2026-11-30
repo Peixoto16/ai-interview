@@ -74,6 +74,10 @@ test("service: cada problema vira um ERRO COM NOME (quem traduz para HTTP é o c
   await assert.rejects(sv.responder(sessionId, "mais"), EntrevistaEncerrada);
 });
 
+test("service: listarVagas devolve só id, titulo e descricao (sem HTTP)", () => {
+  assert.deepEqual(criarServicoDeEntrevista(deps()).listarVagas(), [{ id: "backend", titulo: vaga.titulo, descricao: vaga.descricao }]);
+});
+
 test("service: segunda resposta ao mesmo tempo → SessaoOcupada", async () => {
   let soltar!: () => void;
   const espera = new Promise<void>((r) => (soltar = r));

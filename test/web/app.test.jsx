@@ -1,0 +1,79 @@
+// Fase 8b: o App liga a loja às telas. Escolhe a tela pelo estado, põe o tema no <html> e, como o
+// React só troca o que mudou, trocar o tema e digitar NÃO tiram o foco do lugar.
+import { test, expect, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, act, cleanup } from "@testing-library/react";
+import { App } from "../../web/src/App.jsx";
+import { criarLoja, ESTADO_INICIAL } from "../../web/src/estado/loja.js";
+
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset.tema;
+});
+
+const RESULTADO = { nota: "78 de 100", areas: null, revisaoHumana: false };
+
+// Controlador falso: as ações mudam a loja como o de verdade faria, sem servidor.
+function montar(mudancas = {}) {
+  const loja = criarLoja({ ...ESTADO_INICIAL, ...mudancas });
+  const controlador = {
+    comecar: vi.fn(),
+    enviar: vi.fn(),
+    novaEntrevista: vi.fn(),
+    editar: vi.fn((texto) => loja.mudar({ rascunho: texto })),
+    trocarTema: vi.fn(() => loja.mudar({ tema: loja.ler().tema === "claro" ? "escuro" : "claro" })),
+  };
+  render(<App loja={loja} controlador={controlador} />);
+  return { loja, controlador };
+}
+
+test("app: cada estado.tela mostra a tela certa", () => {
+  const { loja } = montar();
+  expect(screen.getByText("Carregando…")).toBeTruthy();
+  act(() => loja.mudar({ tela: "vagas" }));
+  expect(screen.getByText("Escolha a vaga")).toBeTruthy();
+  act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1" }));
+  expect(screen.getByRole("textbox", { name: "Sua resposta" })).toBeTruthy();
+  act(() => loja.mudar({ tela: "avaliando" }));
+  expect(screen.getByText("Calculando a sua nota…")).toBeTruthy();
+  act(() => loja.mudar({ tela: "resultado", resultado: RESULTADO }));
+  expect(screen.getByText("78 de 100")).toBeTruthy();
+});
+
+test("app: trocar o tema mantém o foco no mesmo botão", () => {
+  const { controlador } = montar({ tela: "vagas" });
+  const botao = screen.getByRole("button", { name: "Mudar para o tema escuro" });
+  botao.focus();
+  fireEvent.click(botao);
+  expect(controlador.trocarTema).toHaveBeenCalledTimes(1);
+  const depois = screen.getByRole("button", { name: "Mudar para o tema claro" });
+  expect(depois).toBe(botao); // o MESMO elemento (não foi recriado)
+  expect(document.activeElement).toBe(botao);
+});
+
+test("app: data-tema do <html> acompanha o estado", () => {
+  const { loja } = montar({ tela: "vagas", tema: "escuro" });
+  expect(document.documentElement.dataset.tema).toBe("escuro");
+  act(() => loja.mudar({ tema: "claro" }));
+  expect(document.documentElement.dataset.tema).toBe("claro");
+});
+
+test("app: digitar não troca o campo de lugar (o cursor fica)", () => {
+  const { controlador } = montar({ tela: "entrevista", pergunta: "Q1" });
+  const campo = screen.getByRole("textbox", { name: "Sua resposta" });
+  for (const texto of ["o", "oi", "oi,", "oi, tudo"]) fireEvent.change(campo, { target: { value: texto } });
+  expect(controlador.editar).toHaveBeenLastCalledWith("oi, tudo");
+  expect(screen.getByRole("textbox", { name: "Sua resposta" })).toBe(campo);
+  expect(campo.value).toBe("oi, tudo");
+});
+
+test("app: os botões chamam as ações do controlador", () => {
+  const { loja, controlador } = montar({ tela: "vagas", vagas: [{ id: "backend", titulo: "Backend", descricao: "APIs" }] });
+  fireEvent.click(screen.getByRole("button", { name: "Começar" }));
+  expect(controlador.comecar).toHaveBeenCalledWith("backend");
+  act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1", rascunho: "minha resposta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(controlador.enviar).toHaveBeenCalledTimes(1);
+  act(() => loja.mudar({ tela: "resultado", resultado: RESULTADO }));
+  fireEvent.click(screen.getByRole("button", { name: "Nova entrevista" }));
+  expect(controlador.novaEntrevista).toHaveBeenCalledTimes(1);
+});

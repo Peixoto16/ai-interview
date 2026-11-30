@@ -18,7 +18,7 @@ import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
 import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida } from "../models/erros.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
-import type { ComecouDto, PassoDto, SituacaoDto } from "../models/respostas.ts";
+import type { ComecouDto, PassoDto, SituacaoDto, VagaVisivel } from "../models/respostas.ts";
 
 export interface DepsDoServico {
   store: SessionStore;
@@ -32,6 +32,7 @@ export interface DepsDoServico {
 }
 
 export interface ServicoDeEntrevista {
+  listarVagas(): VagaVisivel[];
   comecar(vagaId: string): ComecouDto;
   responder(id: string, resposta: string): Promise<PassoDto>;
   ver(id: string): SituacaoDto;
@@ -54,6 +55,13 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
   }
 
   return {
+    // A lista para a tela: só o que o candidato precisa para escolher (VC-26).
+    listarVagas() {
+      return [...deps.vagas]
+        .map(([id, v]) => ({ id, titulo: v.titulo, descricao: v.descricao }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
+
     comecar(vagaId) {
       const vaga = deps.vagas.get(vagaId); // Map: "__proto__" não acha nada
       if (!vaga) throw new VagaDesconhecida();
