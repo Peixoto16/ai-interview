@@ -1,0 +1,81 @@
+{
+  "data": "2026-11-30T18:34:29.112Z",
+  "modelo": "claude-haiku-5-5",
+  "sdk": "1.14.0",
+  "prazoMs": 60000,
+  "passou": true,
+  "resultados": [
+    {
+      "id": "P1",
+      "pergunta": "O modelo pedido responde (e é ele mesmo que responde)?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "respondeu claude-haiku-5-5",
+      "ms": [
+        828
+      ]
+    },
+    {
+      "id": "P2",
+      "pergunta": "A saída estruturada do ENTREVISTADOR passa na conferência do harness (parseProposal)?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "3/3 no formato; todas no formato",
+      "ms": [
+        1496,
+        1165,
+        1147
+      ]
+    },
+    {
+      "id": "P3",
+      "pergunta": "A saída estruturada do AVALIADOR passa na conferência (parseAvaliacao, provas incluídas)?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "3/3 no formato; todas no formato",
+      "ms": [
+        2894,
+        1908,
+        1308
+      ]
+    },
+    {
+      "id": "P4",
+      "pergunta": "O campo effort: \"low\" (que o sistema sempre manda) é aceito?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "aceito: a API atendeu o pedido com effort low",
+      "ms": [
+        536
+      ]
+    },
+    {
+      "id": "P5",
+      "pergunta": "O parâmetro temperature é mesmo recusado (como diz o comentário do claude.ts)?",
+      "passou": true,
+      "status": 400,
+      "detalhe": "recusou (400): suposição confirmada; 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"temperature: Extra inputs are not permitted\"},\"request_id\":\"req_011ChZbRBcXm6BThD1gsDxxm\"}",
+      "ms": [
+        247
+      ]
+    },
+    {
+      "id": "P6",
+      "pergunta": "Uma resposta cortada por tamanho chega como max_tokens e o sistema trata como falha?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "cortou e o sistema tratou: \"resposta cortada\"",
+      "ms": [
+        1008
+      ]
+    },
+    {
+      "id": "P7",
+      "pergunta": "Quanto tempo leva uma chamada de verdade (para decidir a hospedagem)?",
+      "passou": true,
+      "status": 200,
+      "detalhe": "mín 1147 ms · máx 2894 ms · média 1653 ms (6 chamadas)",
+      "ms": []
+    }
+  ]
+}

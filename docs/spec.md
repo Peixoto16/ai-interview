@@ -58,6 +58,10 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-30 A tela NÃO DEVE decidir nada da entrevista: mostra a pergunta do servidor e só mostra o fim quando o servidor diz `fim`. ENQUANTO envia, NÃO DEVE enviar de novo. Resposta vazia ou acima de 4000 caracteres não é enviada. SE o envio falhar, ENTÃO o texto digitado DEVE continuar na caixa.
 - VC-31 O frontend (React, `web/src/`) DEVE respeitar as camadas: `dominio/` não importa nada; só `api/cliente.js` usa `fetch`; `telas/` e `componentes/` importam só `react`, `dominio/` e `componentes/`; só `App.jsx` e `main.jsx` importam `api/`, `controlador/` e `estado/`; endereço, histórico, tema salvo e tema do sistema só em `main.jsx`; sem estilo inline. Conferido por teste.
 
+### Fase 9: medir, não supor (probe)
+- VC-32 O probe DEVE fazer uma chamada real para cada suposição do sistema sobre a API do modelo (P1 o modelo pedido responde; P2 e P3 a saída estruturada do entrevistador e do avaliador passa na conferência do harness, 3 vezes cada; P4 `effort` aceito; P5 `temperature` recusado; P6 corte por tamanho vira falha tratada; P7 tempo das chamadas), registrar para cada uma se passou, o status, um detalhe curto e o tempo. Uma falha numa pergunta NÃO DEVE impedir as outras, e cada chamada tem prazo. SE alguma pergunta não passar, ENTÃO o probe DEVE sair com erro.
+- VC-33 O relatório do probe NÃO DEVE conter a chave da API nem a resposta inteira do modelo (detalhe de no máximo 200 caracteres), e o probe só usa dados de mentira (nenhuma sessão real de candidato).
+
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set
 → 5 policy e judge (LLM) → 6 segurança/ferramentas → 7 rotas + loop → 8 tela → 9 ADR/probe.

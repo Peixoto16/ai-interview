@@ -48,6 +48,7 @@ npm run calibrar     # o Claude avaliador corrige o gabarito; só aprovado ele p
 npm run entrevista   # entrevista de verdade no terminal (precisa de ANTHROPIC_API_KEY no .env)
 npm run servidor     # servidor + tela: abra http://127.0.0.1:3000/ no navegador (só no seu computador)
 npm run web:dev      # a tela com recarga automática enquanto você edita (com o servidor ligado em outro terminal)
+npm run probe        # testa as suposições sobre a API do Claude e grava a evidência em evidencias/ (custa centavos)
 ```
 
 No Windows (PowerShell), use `npm.cmd` no lugar de `npm`.
@@ -81,7 +82,7 @@ Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevis
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **345 testes** (323 no `node --test` e 22 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **372 testes** (350 no `node --test` e 22 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -110,7 +111,8 @@ ai-interview/
 │   ├── services/       #   trava, passo, salva, avalia; não conhece HTTP (o chefe de cozinha)
 │   ├── models/         #   formatos de entrada e de saída, e os erros com nome
 │   └── app.ts          #   monta as camadas: criarApi
-├── src/cli/            # `npm run entrevista`, `npm run calibrar` e `npm run servidor`
+├── src/probe/          # o probe: 7 perguntas sobre a API do Claude (medir, não supor; Fase 9)
+├── src/cli/            # `npm run entrevista`, `calibrar`, `servidor` e `probe`
 ├── web/                # a TELA em React (roda no navegador, nunca vê a chave), em camadas:
 │   ├── index.html      #   a casca (entrada do Vite)
 │   ├── vite.config.js  #   build em web/dist/ e o atalho de desenvolvimento
@@ -125,13 +127,14 @@ ai-interview/
 │   │   ├── telas/      #   vagas, entrevista, avaliando, resultado (.tela.jsx: só desenham)
 │   │   └── componentes/#   cabeçalho, botão de tema, aviso
 │   └── dist/           #   o build (gerado; fora do git)
+├── evidencias/         # o resultado de cada probe (a prova que o ADR 0006 cita)
 ├── vagas/              # as vagas (título, descrição, 1a pergunta, pergunta de reserva)
 ├── evals/              # golden set (o gabarito com nota humana) e o resultado da calibração
 ├── test/               # um teste por critério da spec (nome cita o VC); test/web/ = a tela (*.test.jsx rodam no Vitest)
 ├── docs/
 │   ├── spec.md         # as regras da entrevista (VC-01 a VC-31)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
-│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas não ligadas, backend em Node, tela sem framework)
+│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas, backend em Node, tela, React, probe)
 │   ├── contrato-harness.md
 │   └── ROADMAP.md      # as fases do projeto
 └── .claude/            # regras, hook e agentes para o Claude Code trabalhar no projeto

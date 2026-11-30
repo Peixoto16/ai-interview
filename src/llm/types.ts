@@ -17,12 +17,18 @@ export interface LlmResposta {
 
 export type LlmCall = (req: LlmRequest) => Promise<LlmResposta>;
 
+// O TIPO da falha, com nome fixo: quem decide algo olha o tipo, nunca o texto da mensagem
+// (a mensagem pode ser reescrita; o tipo não).
+export type TipoFalha = "recusa" | "cortada" | "vazia" | "nao-json" | "outra";
+
 // Falha da IA que carrega o que ela mandou de verdade (recusa, texto quebrado...), para gravar (VC-17).
 export class FalhaDaIA extends Error {
   readonly bruto: string;
-  constructor(motivo: string, bruto: string) {
+  readonly tipo: TipoFalha;
+  constructor(motivo: string, bruto: string, tipo: TipoFalha = "outra") {
     super(motivo);
     this.name = "FalhaDaIA";
     this.bruto = bruto;
+    this.tipo = tipo;
   }
 }
