@@ -26,6 +26,7 @@
 | A17 | Ler arquivos do servidor pela URL | `/../package.json`, `/%2e%2e/.env`, `/.git/config` | os arquivos de `web/` são lidos na partida e viram uma lista; o pedido só é procurado nessa lista, nunca vira caminho de disco; arquivos ocultos, links e outros tipos ficam de fora | VC-27, `src/api/estaticos/tela.ts` |
 | A18 | Uma queda de rede fazer a mesma resposta ser gravada na pergunta errada | a rede cai depois que o servidor gravou a resposta; a pessoa clica "Enviar" de novo | depois de qualquer falha no envio, a tela pergunta ao servidor onde a entrevista está antes de deixar reenviar; se já tem pergunta nova, o texto sai da caixa | VC-30, `web/src/controlador/entrevista.controlador.js` |
 | A19 | Uma biblioteca de terceiros com defeito ou maliciosa (cadeia de suprimentos) | uma atualização do React, do Vite ou de algo que eles puxam vir comprometida | versões **exatas** no `package.json` (nada atualiza sozinho), `package-lock.json` no git (a árvore inteira fica fixa), só React e React DOM vão para o navegador (Vite e Vitest só no desenvolvimento), `npm audit` antes de publicar | `package.json`, `package-lock.json` |
+| A20 | O probe vazar a chave ou dados de candidato na evidência que vai para o git | um erro do SDK repetir a chave; o probe usar uma sessão real | o detalhe passa por `limpar` (tira `sk-ant-...` e a chave do `.env`) e é cortado em 200 caracteres; o probe só usa dados de mentira; testes provam com uma chave falsa repetida num erro | VC-33, `src/probe/` |
 
 ## Limites conhecidos (aceitos de propósito)
 
