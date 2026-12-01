@@ -14,7 +14,7 @@ import type { Dimension, DimensionScore } from "../harness/types.ts";
 import { detectInjection } from "../harness/injection.ts";
 import { buildJudgeRequest } from "./context.ts";
 
-const PROVA_MIN_PALAVRAS = 3;
+export const PROVA_MIN_PALAVRAS = 3;
 
 export interface Avaliacao {
   notas: Scores;
@@ -23,7 +23,7 @@ export interface Avaliacao {
 
 // Para comparar a prova com as respostas: sem diferença de maiúsculas, acentos de forma, espaços,
 // e sem as aspas/reticências que a IA costuma colocar em volta da citação.
-const normalizar = (s: string) =>
+export const normalizar = (s: string) =>
   s
     .normalize("NFKC")
     .toLowerCase()
@@ -32,8 +32,8 @@ const normalizar = (s: string) =>
     .replace(/^["'“”‘’«»\s.…]+|["'“”‘’«»\s.…]+$/g, "");
 
 // O avaliador lê as respostas com o escape do envelope (`<` vira `&lt;`); se copiar assim, desfaz.
-const semEscape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-const palavras = (s: string) => s.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+export const semEscape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+export const palavras = (s: string) => s.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 // Confere a saída da IA (`unknown`). Lança erro apontando a área se algo estiver errado.
 export function parseAvaliacao(raw: unknown, respostas: string[]): Avaliacao {

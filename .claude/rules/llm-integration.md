@@ -2,12 +2,13 @@
 paths:
   - "src/policy/**"
   - "src/judge/**"
+  - "src/orientador/**"
 ---
 # Regra: llm-integration
 
 **Obrigatório:** sim
 
-- Policy e judge são os ÚNICOS lugares que chamam o LLM durante a entrevista. Todo o resto é determinístico.
+- Policy, judge e orientador (Fase 10, ADR 0007) são os ÚNICOS lugares que chamam o LLM. Todo o resto é determinístico. O orientador só roda no fim, com nota e sem bandeira, e a saída dele passa pelo verificador em código (VC-34).
 - Exceção (ADR 0006): o probe (`src/probe/`, `npm run probe`) também chama o LLM, mas só para MEDIR a API, só com dados de mentira, nunca durante uma entrevista, e a chave nunca vai para a evidência (VC-33).
 - Saída do modelo entra como `unknown` e é validada antes de uso. Inválida ou erro de rede → plano B (`fallbackProposal`), nunca erro para o usuário.
 - A policy propõe `{nextQuestion, isFollowUp, signals, done}`; esses campos são auto-relato.

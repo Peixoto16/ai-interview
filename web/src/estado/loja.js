@@ -11,7 +11,7 @@
  *   rascunho: string,
  *   enviando: boolean,
  *   erro: string | null,
- *   resultado: { nota: string, areas: { nome: string, nota: number }[] | null, revisaoHumana: boolean } | null,
+ *   resultado: { nota: string, areas: { nome: string, nota: number }[] | null, revisaoHumana: boolean, feedback?: { nome: string, nota: number, bom: string, melhorar: string, citacao: string, dica: string }[] | null } | null,
  *   tema: "claro" | "escuro",
  *   consultas: number,
  * }} Estado

@@ -240,7 +240,8 @@ test("VC-25: no fim, o candidato vê nota final, notas por área e revisão huma
   assert.equal(typeof res.finalScore, "number");
   assert.deepEqual(res.notas, Object.fromEntries(DIMENSIONS.map((d) => [d, 4])));
   assert.equal(res.revisaoHumana, false);
-  assert.deepEqual(Object.keys(res).sort(), ["finalScore", "notas", "revisaoHumana"]);
+  assert.deepEqual(Object.keys(res).sort(), ["feedback", "finalScore", "notas", "revisaoHumana"]);
+  assert.equal((res as { feedback: unknown }).feedback, null); // aoEncerrar deste teste não chama o orientador
 });
 
 test("VC-25: entrevista com bandeira vai para revisão humana", async () => {

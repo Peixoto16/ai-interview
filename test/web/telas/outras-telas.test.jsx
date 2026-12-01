@@ -83,3 +83,38 @@ test("botão de tema: rótulo e aria-label pelo tema; clique chama aoTrocar", ()
   render(<BotaoTema tema="escuro" aoTrocar={nada} />);
   expect(screen.getByRole("button", { name: "Mudar para o tema claro" }).textContent).toBe("☀ Claro");
 });
+
+// ---- Fase 10: o feedback na tela de resultado ----
+
+const FB = [
+  { nome: "Profundidade técnica", nota: 4, bom: "Explicou bem a fila.", melhorar: "Faltou falar de duplicidade.", citacao: "API de pagamentos com filas", dica: "Cite como evita cobrar duas vezes." },
+  { nome: "Comunicação", nota: 2, bom: HOSTIL, melhorar: HOSTIL, citacao: HOSTIL, dica: HOSTIL },
+];
+
+test("VC-35: o resultado mostra 'Como você foi e como melhorar' com um cartão por área, a nota repetida e a citação", () => {
+  const resultado = { nota: "78 de 100", areas: [{ nome: "Profundidade técnica", nota: 4 }], revisaoHumana: false, feedback: FB };
+  const { container } = render(<ResultadoTela estado={estado({ tela: "resultado", resultado })} aoNova={nada} aoTrocarTema={nada} />);
+  expect(screen.getByRole("heading", { name: "Como você foi e como melhorar" })).toBeTruthy();
+  const cartoes = container.querySelectorAll(".cartao-feedback");
+  expect(cartoes.length).toBe(2);
+  expect(cartoes[0].textContent).toContain("Profundidade técnica");
+  expect(cartoes[0].textContent).toContain("4/5");
+  expect(cartoes[0].textContent).toContain("O que funcionou");
+  expect(cartoes[0].textContent).toContain("Onde dava para ser mais claro");
+  expect(cartoes[0].textContent).toContain("Dica");
+  expect(cartoes[0].querySelector("blockquote").textContent).toContain("API de pagamentos com filas");
+});
+
+test("VC-29: feedback com HTML aparece como texto (nada vira elemento)", () => {
+  const resultado = { nota: "78 de 100", areas: null, revisaoHumana: false, feedback: FB };
+  const { container } = render(<ResultadoTela estado={estado({ tela: "resultado", resultado })} aoNova={nada} aoTrocarTema={nada} />);
+  expect(container.querySelector("img")).toBeNull();
+  expect(screen.getAllByText(HOSTIL, { exact: false }).length).toBeGreaterThanOrEqual(4);
+  expect(window.invadiu).toBeUndefined();
+});
+
+test("VC-35: sem feedback, a seção não aparece", () => {
+  const resultado = { nota: "78 de 100", areas: null, revisaoHumana: false, feedback: null };
+  render(<ResultadoTela estado={estado({ tela: "resultado", resultado })} aoNova={nada} aoTrocarTema={nada} />);
+  expect(screen.queryByText("Como você foi e como melhorar")).toBeNull();
+});

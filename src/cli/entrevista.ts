@@ -116,6 +116,22 @@ if (!fim.liberada || !av) {
   }
 }
 
+// O FEEDBACK (Fase 10, VC-35): só existe com nota e sem bandeira, e só se passou no verificador.
+const fb = registro.meta.feedback;
+if (fb?.texto) {
+  console.log("\n--- Como você foi e como melhorar ---");
+  for (const d of DIMENSIONS) {
+    const a = fb.texto[d];
+    console.log(`\n${d}`);
+    console.log(`  O que funcionou: ${a.bom}`);
+    console.log(`  Onde dava para ser mais claro: ${a.melhorar}`);
+    console.log(`  Você disse: "${a.citacao}"`);
+    console.log(`  Dica: ${a.dica}`);
+  }
+} else if (fb?.motivo) {
+  console.log(`\nFeedback: não saiu (${fb.motivo}).`);
+}
+
 salvar(registro);
 const rep = replay(registro);
 console.log(`\nSessão salva em ${arquivo}. Replay: ${rep.ok ? "bate" : "NÃO bate: " + rep.diffs.join("; ")}`);

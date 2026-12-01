@@ -120,6 +120,7 @@ test("VC-30: a tela só vai para o fim quando o servidor diz fim", async () => {
       { nome: "Aderência à vaga", nota: 5 },
     ],
     revisaoHumana: false,
+    feedback: null,
   });
 });
 
