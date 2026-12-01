@@ -32,9 +32,10 @@ test("models: lerResposta aceita só {resposta: texto não vazio de até 4000}",
   }
 });
 
-test("models: resultadoVisivel mostra só nota final, notas por área e revisão humana", () => {
+test("models: resultadoVisivel mostra só nota final, notas por área, revisão humana e o feedback verificado", () => {
   const s = registroDa(comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
-  assert.deepEqual(Object.keys(resultadoVisivel(s)).sort(), ["finalScore", "notas", "revisaoHumana"]);
+  assert.deepEqual(Object.keys(resultadoVisivel(s)).sort(), ["feedback", "finalScore", "notas", "revisaoHumana"]);
+  assert.equal(resultadoVisivel(s).feedback, null); // sem feedback gravado → null
   assert.equal(resultadoVisivel(s).revisaoHumana, true); // sem nota → revisão
 });
 
@@ -118,4 +119,51 @@ test("estrutura: o router só escolhe o controller (não chama service nem store
 
 test("estrutura: os models não importam nada de fora da API (são só formatos)", () => {
   for (const m of ["models/pedidos.ts", "models/erros.ts"]) assert.doesNotMatch(fonte(m), /from "\.\.\/\.\.\/(loop|store|llm)/, m);
+});
+
+// ---- Fase 10: o feedback que o candidato vê ----
+
+const AREA_FB = { bom: "Explicou bem.", melhorar: "Faltou exemplo.", citacao: "API de pagamentos com filas", dica: "Use um exemplo." };
+const comNota = () => {
+  const base = registroDa(comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
+  return {
+    ...base,
+    dimensionScores: DIMENSIONS.map((d) => ({ dimension: d, score: 4 })),
+    result: { ...base.result, finalScore: 75, flags: [], incomplete: false },
+  } as typeof base;
+};
+
+test("VC-35: com feedback verificado, o candidato vê as 4 áreas na ordem, só com os 4 campos", () => {
+  const r = comNota();
+  const comFb = {
+    ...r,
+    meta: {
+      ...r.meta,
+      feedback: { promptVersion: "orientador-v1", modelo: "x", bruto: { segredo: "bruto" }, texto: Object.fromEntries(DIMENSIONS.map((d) => [d, AREA_FB])) as never },
+    },
+  };
+  const v = resultadoVisivel(comFb);
+  assert.deepEqual(v.feedback?.map((f) => f.area), [...DIMENSIONS]);
+  assert.deepEqual(Object.keys(v.feedback![0]).sort(), ["area", "bom", "citacao", "dica", "melhorar"]);
+  const tudo = JSON.stringify(v);
+  for (const proibido of ["segredo", "bruto", "orientador-v1", "promptVersion", "modelo"]) assert.ok(!tudo.includes(proibido), `vazou: ${proibido}`);
+});
+
+test("VC-35: feedback recusado (só motivo) ou sem nota → feedback: null", () => {
+  const r = comNota();
+  const recusado = { ...r, meta: { ...r.meta, feedback: { promptVersion: "orientador-v1", motivo: "feedback.communication.citacao: inventada" } } };
+  assert.equal(resultadoVisivel(recusado).feedback, null);
+  assert.ok(!JSON.stringify(resultadoVisivel(recusado)).includes("inventada"));
+  const semNota = { ...recusado, result: { ...r.result, finalScore: null }, meta: { ...r.meta, feedback: { promptVersion: "x", texto: Object.fromEntries(DIMENSIONS.map((d) => [d, AREA_FB])) as never } } };
+  assert.equal(resultadoVisivel(semNota).feedback, null, "sem nota não mostra feedback");
+});
+
+test("VC-35: com bandeira, o feedback NÃO aparece, mesmo se estiver gravado (segundo cadeado)", () => {
+  const r = comNota();
+  const comBandeira = {
+    ...r,
+    result: { ...r.result, flags: [{ turn: 1, patterns: ["pedido-de-nota"] }] },
+    meta: { ...r.meta, feedback: { promptVersion: "orientador-v1", texto: Object.fromEntries(DIMENSIONS.map((d) => [d, AREA_FB])) as never } },
+  } as typeof r;
+  assert.equal(resultadoVisivel(comBandeira).feedback, null);
 });

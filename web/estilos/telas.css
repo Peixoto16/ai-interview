@@ -47,3 +47,43 @@
   .pagina { padding: 18px 16px 32px; }
   .vaga { flex-direction: column; }
 }
+
+/* feedback do orientador (Fase 10): um cartão por área */
+.feedback { margin: 30px 0 10px; }
+.feedback h2 { margin-bottom: 4px; }
+.cartao-feedback {
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-grande);
+  padding: 18px 20px;
+  margin-bottom: 14px;
+}
+.cartao-feedback__titulo { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 12px; }
+.cartao-feedback__titulo small { color: var(--suave); font-weight: 400; }
+.cartao-feedback__bloco { margin: 0 0 12px; }
+.cartao-feedback__bloco b,
+.cartao-feedback__dica b {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.cartao-feedback__bloco b { color: var(--suave); }
+.cartao-feedback__citacao {
+  margin: 6px 0 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--acento);
+  background: var(--acento-claro);
+  border-radius: 0 8px 8px 0;
+  font-style: italic;
+  white-space: pre-wrap;
+}
+.cartao-feedback__dica {
+  background: var(--alerta-fundo);
+  color: var(--alerta);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0;
+}

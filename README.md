@@ -32,7 +32,8 @@ Uma IA é criativa, mas não é confiável: ela pode querer encerrar a entrevist
 | 6 | Ferramentas da IA seguras: presas à vaga, só leitura, sem ID, argumentos estritos (ainda não ligadas ao Claude) | feito |
 | 7 | Backend: servidor em Node com rotas em camadas (router, controller, service, models), sessões em memória, nota no fim | feito |
 | 8 | Tela no navegador: frontend em camadas (domínio, api, estado, controlador, telas), servido pelo mesmo servidor | feito |
-| 9 e 10 | ADR com probe, fronteira | planejado |
+| 9 | Probe da API (medir, não supor) e ADR com evidência | feito |
+| 10 | Feedback para o candidato: um 3º agente (orientador) explica a nota por área, e o código confere antes de mostrar | feito |
 
 O Claude conduz a entrevista e dá as notas por área, no terminal ou no navegador (`npm run servidor` e abrir `http://127.0.0.1:3000/`); o harness continua decidindo tudo, e a nota só sai depois que o avaliador é aprovado na calibração. A tela só mostra o que o servidor manda: não conta perguntas nem decide o fim. O roteiro completo está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -82,7 +83,7 @@ Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevis
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **372 testes** (350 no `node --test` e 22 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **412 testes** (387 no `node --test` e 25 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -111,6 +112,7 @@ ai-interview/
 │   ├── services/       #   trava, passo, salva, avalia; não conhece HTTP (o chefe de cozinha)
 │   ├── models/         #   formatos de entrada e de saída, e os erros com nome
 │   └── app.ts          #   monta as camadas: criarApi
+├── src/orientador/     # o 3º agente: explica a nota ao candidato; o verificador em código decide se o texto sai (Fase 10)
 ├── src/probe/          # o probe: 7 perguntas sobre a API do Claude (medir, não supor; Fase 9)
 ├── src/cli/            # `npm run entrevista`, `calibrar`, `servidor` e `probe`
 ├── web/                # a TELA em React (roda no navegador, nunca vê a chave), em camadas:
@@ -154,6 +156,7 @@ Escritas em [docs/spec.md](docs/spec.md) como frases testáveis (formato EARS). 
 - A resposta do candidato é **dado não confiável**: nunca é seguida como instrução.
 - A chave da API fica só em `.env` (use `.env.example` como modelo). O arquivo `.env` nunca vai para o git.
 - Saída de IA entra como `unknown` e é validada antes de ser usada.
+- O feedback para o candidato (Fase 10) só é escrito quando há nota e nenhuma bandeira, e só aparece se passar no verificador em código (sem números de nota, sem falar do sistema, citação conferida).
 - A tela nunca recebe a chave e só fala com o próprio servidor. Texto vindo do servidor é mostrado como texto (o React faz isso; `dangerouslySetInnerHTML` é proibido por teste), e a página tem CSP: o navegador só roda script deste servidor.
 
 ## Como contribuir

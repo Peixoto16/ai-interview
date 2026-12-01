@@ -1,7 +1,7 @@
 // API · cliente: o ÚNICO lugar da tela que fala com o servidor (VC-28, VC-31).
 // Só aceita caminho relativo do próprio site; nunca lança por problema de rede: devolve status 0.
 
-export const PRAZO_MS = 90_000; // a última resposta espera a avaliação (até ~60 s)
+export const PRAZO_MS = 120_000; // a última resposta espera a avaliação (até ~60 s) e o feedback (até ~25 s)
 
 /** @typedef {{ status: number, corpo: unknown }} RespostaDoServidor */
 /** @typedef {(metodo: string, caminho: string, corpo?: object) => Promise<RespostaDoServidor>} Pedir */

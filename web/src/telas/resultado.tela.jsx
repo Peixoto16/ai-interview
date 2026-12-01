@@ -1,5 +1,5 @@
-// TELA · resultado: a nota final, as notas por área e o aviso de revisão humana.
-// A nota já vem pronta do servidor (calculada em código lá); aqui só se mostra.
+// TELA · resultado: a nota final, as notas por área, o aviso de revisão humana e o feedback do
+// orientador (Fase 10). Tudo já vem pronto e conferido do servidor; aqui só se mostra (como texto).
 
 import { Cabecalho } from "../componentes/cabecalho.jsx";
 import { Aviso } from "../componentes/aviso.jsx";
@@ -14,6 +14,31 @@ function Pontos({ nota }) {
         <span key={i} className={i <= nota ? "pontos__item pontos__item--cheio" : "pontos__item"} />
       ))}
     </span>
+  );
+}
+
+/** @param {{ f: { nome: string, nota: number, bom: string, melhorar: string, citacao: string, dica: string } }} props */
+function CartaoFeedback({ f }) {
+  return (
+    <div className="cartao-feedback">
+      <h3 className="cartao-feedback__titulo">
+        {f.nome}
+        <small>{`${f.nota}/5`}</small>
+      </h3>
+      <div className="cartao-feedback__bloco">
+        <b>O que funcionou</b>
+        {f.bom}
+      </div>
+      <div className="cartao-feedback__bloco">
+        <b>Onde dava para ser mais claro</b>
+        {f.melhorar}
+      </div>
+      <blockquote className="cartao-feedback__citacao">{`“${f.citacao}”`}</blockquote>
+      <p className="cartao-feedback__dica">
+        <b>Dica</b>
+        {f.dica}
+      </p>
+    </div>
   );
 }
 
@@ -41,6 +66,15 @@ export function ResultadoTela({ estado, aoNova, aoTrocarTema }) {
         </ul>
       ) : (
         <p className="sub">Notas por área: ainda não disponíveis.</p>
+      )}
+      {r && r.feedback && (
+        <section className="feedback" aria-labelledby="titulo-feedback">
+          <h2 id="titulo-feedback">Como você foi e como melhorar</h2>
+          <p className="sub">Um retorno sobre cada área, com base no que você respondeu.</p>
+          {r.feedback.map((f) => (
+            <CartaoFeedback key={f.nome} f={f} />
+          ))}
+        </section>
       )}
       <button type="button" className="botao botao--secundario" onClick={aoNova}>
         Nova entrevista

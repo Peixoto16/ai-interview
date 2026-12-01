@@ -65,7 +65,7 @@ test("VC-30: passou do prazo vira status 0 (o pedido é cancelado)", async () =>
     });
   assert.deepEqual(await criarCliente(nuncaResponde, 20)("GET", "/vagas"), { status: 0, corpo: null });
   assert.equal(cancelado, true);
-  assert.equal(PRAZO_MS, 90_000);
+  assert.equal(PRAZO_MS, 120_000); // o fim: avaliador (60 s) + orientador (25 s) + a última pergunta
 });
 
 test("VC-30: funciona com o fetch de verdade contra um servidor local", async () => {

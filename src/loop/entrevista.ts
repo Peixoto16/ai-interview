@@ -6,6 +6,7 @@
 // gravado. Aqui fica só o jeito do terminal: esperar o teclado e entregar a sessão a cada turno (VC-17).
 
 import type { LlmCall } from "../llm/types.ts";
+import type { Feedback, ResultadoFeedback } from "../orientador/feedback.ts";
 import type { InterviewConfig, InterviewState } from "../harness/types.ts";
 import type { SessionRecord } from "../harness/session.ts";
 import { summarize } from "../harness/session.ts";
@@ -27,7 +28,31 @@ export interface SessaoGravada extends SessionRecord {
     promptVersion: string;
     falhas: FalhaGravada[]; // por que cada chamada falhou (o plano B entrou no lugar)
     avaliacao?: AvaliacaoGravada; // a IA avaliadora no fim (2a etapa)
+    feedback?: FeedbackGravado; // o orientador no fim (3a etapa, Fase 10): só com nota e sem bandeira
   };
+}
+
+// O que fica gravado do ORIENTADOR (VC-34/35): a saída bruta e, se o verificador recusou, o motivo.
+// `texto` só existe quando passou em todas as regras: é o único pedaço que o candidato pode ver.
+export interface FeedbackGravado {
+  promptVersion: string;
+  modelo?: string;
+  bruto?: unknown;
+  motivo?: string; // presente quando ficou sem feedback
+  texto?: Feedback;
+}
+
+// Anexa o resultado do orientador. Não toca em nota, bandeiras nem contadores (o replay continua igual).
+export function anexarFeedback(record: SessaoGravada, r: ResultadoFeedback, promptVersion: string): SessaoGravada {
+  const feedback: FeedbackGravado = r.ok
+    ? { promptVersion, modelo: r.modelo, bruto: r.bruto, texto: r.feedback }
+    : {
+        promptVersion,
+        motivo: r.motivo,
+        ...(r.modelo === undefined ? {} : { modelo: r.modelo }),
+        ...(r.bruto === undefined ? {} : { bruto: r.bruto }),
+      };
+  return { ...record, meta: { ...record.meta, feedback } };
 }
 
 // O que fica gravado da IA avaliadora: a saída BRUTA (VC-17) e, se falhou, o motivo (VC-19).
