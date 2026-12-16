@@ -368,3 +368,22 @@ test("VC-38/VC-39: conexão do pool que cai vira linha de erro no log (nome e c�
     await pool.end();
   }
 });
+
+// ---- revisão do PR: gravar que não grava nada não pode passar em silêncio ----
+
+test("VC-36 [postgres]: a linha some no meio do salvar → erro 'sessão não existe', igual à memória (o turno nunca some calado)", async (t) => {
+  const pool = await bancoDeTeste("contrato_store");
+  if (!pool) return t.skip("sem banco: suba com `docker compose up -d`");
+  await pool.query("TRUNCATE sessoes");
+  // Conexão "espiã": logo antes do UPDATE do salvar, apaga a linha (como um DELETE feito à mão no banco).
+  const espia = {
+    query: async (sql: string, valores?: unknown[]) => {
+      if (sql.startsWith("UPDATE sessoes")) await pool.query("DELETE FROM sessoes WHERE id = $1", [valores![0]]);
+      return pool.query(sql, valores);
+    },
+  } as unknown as pg.Pool;
+  const st = storePostgres(espia);
+  const id = await st.criar("backend", nova());
+  const s = await darPasso(nova(), resposta(0), claudeBom());
+  await assert.rejects(st.salvar(id, s, registroDa(s)), /sessão não existe/);
+});

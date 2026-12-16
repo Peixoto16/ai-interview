@@ -149,10 +149,13 @@ export function storePostgres(
 
     async salvar(id, sessao, registro) {
       if (!viva(id, await buscar(id))) throw new Error(`sessão não existe: ${id}`);
-      await consultar(
+      const r = await consultar(
         `UPDATE sessoes SET sessao = $2, registro = $3, encerrada = $4, perguntas = $5, nota = $6, atualizada_em = $7 WHERE id = $1`,
         [id, ...colunas(sessao, registro), agora()],
       );
+      // A linha sumiu entre a conferência e a gravação (ex.: apagada à mão): 0 linhas = nada gravado.
+      // Erro, igual à memória; nunca "deu certo" sem ter gravado.
+      if (r.rowCount === 0) throw new Error(`sessão não existe: ${id}`);
     },
 
     async ocupar(id) {
