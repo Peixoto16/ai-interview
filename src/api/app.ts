@@ -14,17 +14,21 @@ import { criarServicoDeEntrevista } from "./services/entrevista.service.ts";
 import type { DepsDoServico } from "./services/entrevista.service.ts";
 import { criarControllerDeSessoes } from "./controllers/sessoes.controller.ts";
 import { criarRouter } from "./router.ts";
+import { eventoDeErro } from "../log/registro.ts";
 
 export type { Pedido, Resposta } from "./models/http.ts";
 export { LIMITE_RESPOSTA } from "./models/pedidos.ts";
 
 export interface DepsDaApi extends DepsDoServico {
-  // Onde registrar erro interno (só no servidor; o candidato nunca vê). Padrão: console.error.
+  // Onde registrar erro interno (só no servidor; o candidato nunca vê). Padrão: com log ligado, um
+  // evento de erro (só nome e código, VC-39); sem log, console.error.
   aoErro?: (e: unknown) => void;
 }
 
 export function criarApi(deps: DepsDaApi): (p: Pedido) => Promise<Resposta> {
   const servico = criarServicoDeEntrevista(deps);
   const controller = criarControllerDeSessoes(servico);
-  return criarRouter(controller, deps.aoErro ?? ((e) => console.error(e)));
+  const registrar = deps.registrar;
+  const aoErro = deps.aoErro ?? (registrar ? (e: unknown) => registrar(eventoDeErro("api", e)) : (e: unknown) => console.error(e));
+  return criarRouter(controller, aoErro);
 }

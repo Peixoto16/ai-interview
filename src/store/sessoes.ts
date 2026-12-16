@@ -1,8 +1,9 @@
 // O BLOCO DE COMANDAS (Fase 7, VC-22/24/25): onde ficam as entrevistas em andamento.
 //
 // Fica atrás de uma "tomada" (a interface SessionStore): quem usa só conhece criar/ler/salvar/
-// ocupar/liberar. Hoje a tomada está ligada na MEMÓRIA (se o servidor desligar, as sessões somem:
-// limite aceito na v1). Um dia liga num banco (ADR 0003) e as rotas nem percebem.
+// ocupar/liberar. Duas implementações: a MEMÓRIA (aqui; se o servidor desligar, as sessões somem)
+// e o POSTGRES (`postgres.ts`, etapa B, VC-36). As rotas não sabem qual está ligada.
+// Tudo devolve Promise: um banco responde "depois", então a tomada já é desse formato.
 //
 // - O número da sessão é sorteado AQUI (crypto.randomUUID), nunca vem de quem pede (VC-22).
 // - A trava (ocupar/liberar) impede duas respostas ao mesmo tempo na mesma sessão (VC-24).
@@ -24,18 +25,27 @@ export interface SessaoGuardada {
 }
 
 export interface SessionStore {
-  criar(vagaId: string, sessao: SessaoEmAndamento): string; // devolve o id; lança LotadoError acima do limite
-  ler(id: string): SessaoGuardada | undefined;
-  salvar(id: string, sessao: SessaoEmAndamento, registro: SessaoGravada): void;
-  ocupar(id: string): boolean; // false se não existe ou já está ocupada (VC-24)
-  liberar(id: string): void;
-  ocupada(id: string): boolean; // só pergunta, não trava (ex.: "ainda está avaliando?")
+  criar(vagaId: string, sessao: SessaoEmAndamento): Promise<string>; // devolve o id; rejeita com LotadoError acima do limite
+  ler(id: string): Promise<SessaoGuardada | undefined>;
+  salvar(id: string, sessao: SessaoEmAndamento, registro: SessaoGravada): Promise<void>;
+  ocupar(id: string): Promise<boolean>; // false se não existe ou já está ocupada (VC-24)
+  liberar(id: string): Promise<void>;
+  ocupada(id: string): Promise<boolean>; // só pergunta, não trava (ex.: "ainda está avaliando?")
 }
 
 export class LotadoError extends Error {
   constructor() {
     super("limite de sessões em andamento atingido");
     this.name = "LotadoError";
+  }
+}
+
+// O banco não respondeu (VC-38). O erro original (que pode ter endereço, usuário...) fica só no
+// `cause`, para o servidor; quem traduz para o candidato é a API, com uma frase curta.
+export class BancoIndisponivel extends Error {
+  constructor(causa?: unknown) {
+    super("banco indisponível", { cause: causa });
+    this.name = "BancoIndisponivel";
   }
 }
 
@@ -47,7 +57,7 @@ function congelarCopia<T>(o: T): T {
   return congelar(structuredClone(o));
 }
 
-function congelar<T>(o: T): T {
+export function congelar<T>(o: T): T {
   if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
     Object.freeze(o);
     for (const v of Object.values(o)) congelar(v);
@@ -88,7 +98,7 @@ export function storeNaMemoria(
   }
 
   return {
-    criar(vagaId, sessao) {
+    async criar(vagaId, sessao) {
       for (const [id, g] of sessoes) if (venceu(id, g)) tirar(id); // abre espaço antes de conferir o teto
       if (sessoes.size >= limite) throw new LotadoError();
       const id = gerarId();
@@ -97,19 +107,19 @@ export function storeNaMemoria(
       ultimoUso.set(id, agora());
       return id;
     },
-    ler: (id) => viva(id),
-    salvar(id, sessao, registro) {
+    ler: async (id) => viva(id),
+    async salvar(id, sessao, registro) {
       const atual = viva(id);
       if (!atual) throw new Error(`sessão não existe: ${id}`);
       sessoes.set(id, congelarCopia({ ...atual, sessao, registro }));
       ultimoUso.set(id, agora());
     },
-    ocupar(id) {
+    async ocupar(id) {
       if (!viva(id) || ocupadas.has(id)) return false;
       ocupadas.add(id);
       return true;
     },
-    liberar: (id) => void ocupadas.delete(id),
-    ocupada: (id) => ocupadas.has(id),
+    liberar: async (id) => void ocupadas.delete(id),
+    ocupada: async (id) => ocupadas.has(id),
   };
 }

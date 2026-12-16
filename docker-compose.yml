@@ -1,0 +1,22 @@
+# O banco Postgres SÓ PARA DESENVOLVER, no seu computador (etapa B, VC-36).
+#   subir:    docker compose up -d      (ou npm.cmd run banco:subir)
+#   parar:    docker compose stop
+#   apagar tudo (inclusive as entrevistas): docker compose down -v
+#
+# A porta fica presa em 127.0.0.1: ninguém de fora do seu PC alcança o banco.
+# A senha "dev-local-apenas" é só deste banco local. O banco da web (etapa C) terá outra, no painel da hospedagem.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ai_interview
+      POSTGRES_PASSWORD: dev-local-apenas
+      POSTGRES_DB: ai_interview
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dados:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/00-banco-de-teste.sql:ro
+
+volumes:
+  dados:

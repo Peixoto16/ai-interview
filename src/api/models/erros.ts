@@ -33,6 +33,12 @@ export class SessaoOcupada extends ErroDaEntrevista {
   }
 }
 
+export class ServicoIndisponivel extends ErroDaEntrevista {
+  constructor() {
+    super("serviço indisponível, tente de novo");
+  }
+}
+
 export class ServidorCheio extends ErroDaEntrevista {
   constructor() {
     super("servidor cheio, tente de novo mais tarde");

@@ -10,6 +10,8 @@ import type { Server, ServerResponse } from "node:http";
 import type { Pedido, Resposta } from "./app.ts";
 import { CABECALHOS_DA_TELA } from "./estaticos/tela.ts";
 import type { Arquivo } from "./estaticos/tela.ts";
+import { eventoDeErro } from "../log/registro.ts";
+import type { Registrar } from "../log/registro.ts";
 
 export const LIMITE_CORPO = 16_384; // 16 KB
 const CORTE_DURO = 1_048_576; // 1 MB: depois do 413, quem insiste em mandar perde a conexão
@@ -26,7 +28,7 @@ function enviar(res: ServerResponse, r: Resposta): void {
 
 export function criarServidor(
   api: (p: Pedido) => Promise<Resposta>,
-  op: { limiteCorpo?: number; tela?: ReadonlyMap<string, Arquivo> } = {},
+  op: { limiteCorpo?: number; tela?: ReadonlyMap<string, Arquivo>; registrar?: Registrar } = {},
 ): Server {
   const limite = op.limiteCorpo ?? LIMITE_CORPO;
   return createServer((req, res) => {
@@ -38,6 +40,14 @@ export function criarServidor(
       req.resume(); // descarta um eventual corpo, sem guardar
       return;
     }
+
+    // VC-39: uma linha por pedido da API (os arquivos da tela não entram: seria barulho).
+    const inicio = performance.now();
+    const metodo = req.method ?? "";
+    const caminho = (req.url ?? "").split("?")[0];
+    res.once("finish", () =>
+      op.registrar?.({ evento: "pedido", metodo, caminho, status: res.statusCode, ms: Math.round(performance.now() - inicio) }),
+    );
 
     const pedacos: Buffer[] = [];
     let tamanho = 0;
@@ -66,7 +76,8 @@ export function criarServidor(
         const corpo = Buffer.concat(pedacos).toString("utf8");
         enviar(res, await api({ metodo: req.method ?? "", caminho: req.url ?? "", corpo }));
       } catch (e) {
-        console.error(e); // o detalhe fica só aqui no servidor
+        if (op.registrar) op.registrar(eventoDeErro("servidor", e));
+        else console.error(e); // o detalhe fica só aqui no servidor
         enviar(res, { status: 500, corpo: { erro: "erro interno, tente de novo" } });
       }
     });

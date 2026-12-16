@@ -7,7 +7,7 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 
 ## Scope boundaries
 - DENTRO: entrevista por turnos de texto, follow-ups, nota final com evidência, sessão salva como registro reproduzível.
-- FORA (v1): voz, vídeo, vários entrevistadores, banco de dados persistente (usar memória atrás de uma interface).
+- FORA (v1): voz, vídeo, vários entrevistadores, banco de dados persistente só a partir da etapa B (VC-36).
 
 ## Constraints
 - A chave da API nunca chega ao navegador.
@@ -65,6 +65,13 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 ### Fase 10: feedback para o candidato (o orientador)
 - VC-34 O orientador DEVE receber só a vaga, os critérios, a transcrição (resposta do candidato no envelope, VC-15) e as notas por área, e NÃO DEVE receber pesos, nota final, bandeiras nem regras internas. A saída dele entra como dado não confiável e DEVE passar pelo verificador em código: exatamente as 4 áreas com `bom`, `melhorar`, `citacao` e `dica` (texto não vazio, nada a mais); `bom`, `melhorar` e `dica` com até 300 caracteres e `citacao` com até 200; a citação existe numa RESPOSTA do candidato e tem pelo menos 3 palavras (ou é a resposta inteira); nenhum campo fala de número de nota nem do funcionamento interno; nenhum campo tem padrão de injeção. SE qualquer regra falhar, ENTÃO o feedback inteiro DEVE ser descartado e o motivo gravado só no servidor.
 - VC-35 O orientador SÓ DEVE ser chamado quando a entrevista tem nota E não tem nenhuma bandeira de injeção. O candidato DEVE ver o feedback verificado (por área: o que funcionou, onde dava para ser mais claro, a citação e a dica) junto com a nota; sem feedback verificado, vê só a nota, sem erro. O feedback NÃO DEVE mudar a nota, o portão, as bandeiras nem o replay.
+
+### Ao subir para a web, etapa B: guardar e enxergar
+- VC-36 QUANDO o servidor tiver `DATABASE_URL`, o sistema DEVE guardar as sessões no Postgres a cada resposta; sem `DATABASE_URL`, na memória, com um aviso na partida. Os dois stores DEVEM se comportar igual (os mesmos testes: id sorteado, trava VC-24, limite e vencimento VC-25), e a sessão lida DEVE ser igual à salva (o replay VC-11 continua batendo). Uma sessão no Postgres DEVE continuar depois que o servidor reinicia. Toda consulta DEVE usar parâmetros, nunca texto do pedido dentro do SQL.
+- VC-37 O sistema DEVE apagar do banco, de vez, toda sessão sem uso há mais de 30 dias, ao ligar e a cada hora.
+- VC-38 SE o banco não responder durante um pedido, ENTÃO o sistema DEVE responder 503 com "serviço indisponível, tente de novo", sem detalhe interno, soltar a trava da sessão e continuar de pé. SE o banco não responder na partida, ENTÃO o servidor NÃO DEVE ligar e DEVE dizer como subir o banco.
+- VC-39 O servidor DEVE registrar uma linha JSON por pedido da API (método, caminho sem `?`, status, tempo), por turno (sessão, número, se foi plano B e o tipo do motivo, se o follow-up foi verificado, tempo), no fim (motivo do fim, incompleta, perguntas, nota ou o tipo do motivo de "sem nota", número de bandeiras, se o feedback saiu, tempo) e por erro (onde, nome e código). O log NÃO DEVE conter a resposta do candidato, a saída bruta da IA, a chave, os motivos escritos pelo avaliador ou pelo orientador, nem a mensagem do erro. Cada valor DEVE ser texto de até 200 caracteres, número, sim/não ou vazio.
+- VC-40 `npm run entrevistas` DEVE listar as sessões do banco (mais recentes primeiro: id, vaga, data, perguntas, nota) e, com um id, mostrar cada pergunta (nova, aprofundamento verificado ou plano B) com a resposta, a nota por área e se o feedback saiu. Ele só lê e roda só no computador do dono.
 
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set

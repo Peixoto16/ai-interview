@@ -57,21 +57,21 @@ function deps(extra: Partial<DepsDoServico> = {}): DepsDoServico {
 
 test("service: começar, responder e ver (sem nenhum status HTTP)", async () => {
   const sv = criarServicoDeEntrevista(deps());
-  const { sessionId, pergunta } = sv.comecar("backend");
+  const { sessionId, pergunta } = await sv.comecar("backend");
   assert.equal(pergunta, vaga.openingQuestion);
-  assert.deepEqual(sv.ver(sessionId), { encerrada: false, pergunta });
+  assert.deepEqual(await sv.ver(sessionId), { encerrada: false, pergunta });
   const r = await sv.responder(sessionId, resposta(0));
   assert.ok("pergunta" in r && typeof r.pergunta === "string");
 });
 
 test("service: cada problema vira um ERRO COM NOME (quem traduz para HTTP é o controller)", async () => {
   const sv = criarServicoDeEntrevista(deps({ store: storeNaMemoria({ limite: 1 }) }));
-  assert.throws(() => sv.comecar("inventada"), VagaDesconhecida);
-  const { sessionId } = sv.comecar("backend");
-  assert.throws(() => sv.comecar("backend"), ServidorCheio);
+  await assert.rejects(sv.comecar("inventada"), VagaDesconhecida);
+  const { sessionId } = await sv.comecar("backend");
+  await assert.rejects(sv.comecar("backend"), ServidorCheio);
   await assert.rejects(sv.responder("00000000-0000-4000-8000-000000000000", "oi"), SessaoNaoEncontrada);
-  assert.throws(() => sv.ver("00000000-0000-4000-8000-000000000000"), SessaoNaoEncontrada);
-  for (let i = 0; i < 20 && !sv.ver(sessionId).encerrada; i++) await sv.responder(sessionId, resposta(i));
+  await assert.rejects(sv.ver("00000000-0000-4000-8000-000000000000"), SessaoNaoEncontrada);
+  for (let i = 0; i < 20 && !(await sv.ver(sessionId)).encerrada; i++) await sv.responder(sessionId, resposta(i));
   await assert.rejects(sv.responder(sessionId, "mais"), EntrevistaEncerrada);
 });
 
@@ -87,7 +87,7 @@ test("service: segunda resposta ao mesmo tempo → SessaoOcupada", async () => {
     return { saida: { nextQuestion: "Outra pergunta?", done: false }, modelo: "x" };
   };
   const sv = criarServicoDeEntrevista(deps({ call: lenta }));
-  const { sessionId } = sv.comecar("backend");
+  const { sessionId } = await sv.comecar("backend");
   const primeira = sv.responder(sessionId, "primeira");
   await assert.rejects(sv.responder(sessionId, "segunda"), SessaoOcupada);
   soltar();
@@ -166,4 +166,55 @@ test("VC-35: com bandeira, o feedback NÃO aparece, mesmo se estiver gravado (se
     meta: { ...r.meta, feedback: { promptVersion: "orientador-v1", texto: Object.fromEntries(DIMENSIONS.map((d) => [d, AREA_FB])) as never } },
   } as typeof r;
   assert.equal(resultadoVisivel(comBandeira).feedback, null);
+});
+
+// ---- Revisão da etapa B (I1): o GET não pode mostrar o resultado ANTIGO enquanto a nota é salva ----
+
+test("VC-25/VC-36: ver() durante a avaliação nunca devolve o registro antigo como resultado final", async () => {
+  const base = storeNaMemoria();
+  let atrasarLer = false;
+  let abrirLer!: () => void;
+  const portaoDoLer = new Promise<void>((r) => (abrirLer = r));
+  // Um banco "lento": lê a linha NA HORA, mas só entrega depois que o portão abrir.
+  const store = {
+    ...base,
+    ler: async (id: string) => {
+      const lido = await base.ler(id);
+      if (atrasarLer) await portaoDoLer;
+      return lido;
+    },
+  };
+  let chegouNoFim!: () => void;
+  const fim = new Promise<void>((r) => (chegouNoFim = r));
+  let soltarAvaliacao!: () => void;
+  const avaliacao = new Promise<void>((r) => (soltarAvaliacao = r));
+  const sv = criarServicoDeEntrevista(
+    deps({
+      store,
+      aoEncerrar: async (s) => {
+        chegouNoFim();
+        await avaliacao;
+        const r = registroDa(s);
+        return { ...r, dimensionScores: DIMENSIONS.map((d) => ({ dimension: d, score: 4 })), result: { ...r.result, finalScore: 77 } };
+      },
+    }),
+  );
+  const { sessionId } = await sv.comecar("backend");
+  let ultima: Promise<unknown> | undefined;
+  for (let i = 0; i < 20 && !ultima; i++) {
+    const p = sv.responder(sessionId, resposta(i));
+    if ((await Promise.race([p.then(() => "seguiu"), fim.then(() => "fim")])) === "fim") ultima = p;
+  }
+  assert.ok(ultima, "chegou na avaliação");
+
+  atrasarLer = true;
+  const vendo = sv.ver(sessionId); // lê a linha de ANTES da nota (ainda avaliando)
+  soltarAvaliacao(); // a nota é salva e a trava é solta enquanto o ver espera o banco
+  await ultima;
+  abrirLer();
+  const r = await vendo;
+  assert.ok(
+    "avaliando" in r || ("resultado" in r && r.resultado.finalScore === 77),
+    `mostrou o registro antigo: ${JSON.stringify(r)}`,
+  );
 });

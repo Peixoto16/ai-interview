@@ -10,15 +10,19 @@
     "entrevista": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/entrevista.ts",
     "calibrar": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/calibrar.ts",
     "servidor": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/servidor.ts",
+    "banco:subir": "docker compose up -d",
+    "entrevistas": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/entrevistas.ts",
     "probe": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/probe.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",
+    "@types/pg": "8.23.1",
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
     "vite": "8.4.0",

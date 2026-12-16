@@ -6,7 +6,7 @@
 
 import type { Resposta } from "../models/http.ts";
 import { lerComecar, lerResposta } from "../models/pedidos.ts";
-import { ErroDaEntrevista, VagaDesconhecida, SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio } from "../models/erros.ts";
+import { ErroDaEntrevista, VagaDesconhecida, SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, ServicoIndisponivel } from "../models/erros.ts";
 import type { ServicoDeEntrevista } from "../services/entrevista.service.ts";
 
 const resposta = (status: number, corpo: object): Resposta => ({ status, corpo: { ...corpo } });
@@ -19,6 +19,7 @@ const STATUS: [new () => ErroDaEntrevista, number][] = [
   [EntrevistaEncerrada, 409],
   [SessaoOcupada, 409],
   [ServidorCheio, 503],
+  [ServicoIndisponivel, 503],
 ];
 
 function traduzir(e: unknown): Resposta {
@@ -43,7 +44,7 @@ export function criarControllerDeSessoes(servico: ServicoDeEntrevista): Controll
       const c = lerComecar(corpo);
       if (!c.ok) return erro(400, c.erro);
       try {
-        return resposta(201, servico.comecar(c.dado.vagaId));
+        return resposta(201, await servico.comecar(c.dado.vagaId));
       } catch (e) {
         return traduzir(e);
       }
@@ -61,7 +62,7 @@ export function criarControllerDeSessoes(servico: ServicoDeEntrevista): Controll
 
     async ver(id) {
       try {
-        return resposta(200, servico.ver(id));
+        return resposta(200, await servico.ver(id));
       } catch (e) {
         return traduzir(e);
       }
