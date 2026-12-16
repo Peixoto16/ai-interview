@@ -60,6 +60,20 @@ for (const [nome, fabrica] of FABRICAS) {
     return st;
   }
 
+  test(`VC-24 [${nome}]: o mesmo id em MAIÚSCULAS não é outra porta (não acha, não trava, não grava)`, async (t) => {
+    const st = await abrir(t);
+    if (!st) return;
+    const id = await st.criar("backend", nova());
+    const grande = id.toUpperCase();
+    assert.notEqual(grande, id);
+    assert.equal(await st.ler(grande), undefined);
+    assert.equal(await st.ocupar(grande), false, "não ganha uma segunda trava");
+    assert.equal(await st.ocupada(id), false);
+    const s = await darPasso(nova(), resposta(0), claudeBom());
+    await assert.rejects(st.salvar(grande, s, registroDa(s)));
+    assert.equal((await st.ler(id))!.sessao.turns.length, 0, "a sessão de verdade não mudou");
+  });
+
   test(`VC-22 [${nome}]: o id é gerado pelo store, é um UUID e não se repete`, async (t) => {
     const st = await abrir(t);
     if (!st) return;

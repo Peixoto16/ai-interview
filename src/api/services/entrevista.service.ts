@@ -35,6 +35,8 @@ export interface DepsDoServico {
   registrar?: Registrar;
   // Pausas entre as tentativas de gravar a nota (VC-38). Padrão: 0,2 s e 1 s (3 tentativas).
   esperasSalvarMs?: readonly number[];
+  // Relógio para o prazo de insistir (padrão: performance.now). Os testes trocam para não esperar.
+  agoraMs?: () => number;
 }
 
 export interface ServicoDeEntrevista {
@@ -97,15 +99,20 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
 
   // VC-38: gravar o fim é o passo caro de perder (a avaliação já foi paga). Se o banco piscar, insiste;
   // se não voltar, devolve false (quem chama decide). Outro erro (bug) sobe como sempre.
+  // Só insiste se a falha foi RÁPIDA (piscada, conexão recusada). Passou de 5 s, o banco está travado
+  // (cada tentativa pode esperar o prazo da consulta): desiste, para o fim caber no prazo da tela (120 s).
   const esperas = deps.esperasSalvarMs ?? [200, 1000];
+  const agoraMs = deps.agoraMs ?? (() => performance.now());
+  const PRAZO_INSISTIR_MS = 5_000;
   async function salvarComInsistencia(id: string, s: SessaoEmAndamento, r: SessaoGravada): Promise<boolean> {
+    const inicio = agoraMs();
     for (let tentativa = 0; ; tentativa++) {
       try {
         await store.salvar(id, s, r);
         return true;
       } catch (e) {
         if (!(e instanceof BancoIndisponivel)) throw e;
-        if (tentativa >= esperas.length) {
+        if (tentativa >= esperas.length || agoraMs() - inicio >= PRAZO_INSISTIR_MS) {
           registrar(eventoDeErro("banco", e));
           return false;
         }

@@ -39,7 +39,9 @@ CREATE INDEX IF NOT EXISTS sessoes_atualizada_em ON sessoes (atualizada_em);`;
 // VC-37: sem uso há mais de 30 dias, a sessão sai do banco de vez.
 export const RETENCAO_MS = 30 * 24 * 60 * 60_000;
 
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Só minúsculas, como o router e o randomUUID: o banco acharia "ABC" e "abc" como a mesma sessão, mas a
+// trava (um Set na memória) veria duas, e o clique duplo passaria (VC-24).
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // VC-38: toda consulta tem prazo. Um banco que aceita a conexão mas não responde (travado, rede que
 // caiu com a conexão aberta) vira BancoIndisponivel → 503, e a trava é solta; nunca um pedido parado.

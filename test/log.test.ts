@@ -189,10 +189,10 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
 });
 
 // O fim com nota é a parte cara (a avaliação é paga): se o banco piscar ao gravar a nota, insiste.
-function servicoComNota(store: SessionStore, registrar: ReturnType<typeof capturar>["registrar"]) {
+function servicoComNota(store: SessionStore, registrar: ReturnType<typeof capturar>["registrar"], extra: { agoraMs?: () => number } = {}) {
   return criarServicoDeEntrevista({
     store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar,
-    esperasSalvarMs: [1, 1],
+    esperasSalvarMs: [1, 1], ...extra,
     aoEncerrar: async (s) => { const r = registroDa(s); return { ...r, result: { ...r.result, finalScore: 77 } }; },
   });
 }
@@ -273,4 +273,26 @@ test("VC-39: a pessoa corta a conexão no meio do pedido → uma linha de pedido
     soltar();
     await t.fechar();
   }
+});
+
+test("VC-38: banco TRAVADO ao gravar a nota (falha lenta) → não insiste depois de 5 s; fim normal, gravado: false", async () => {
+  const { registrar, eventos } = capturar();
+  const base = storeNaMemoria();
+  let relogio = 0;
+  let tentativas = 0;
+  const store: SessionStore = {
+    ...base,
+    salvar: async (id, s, r) => {
+      if (r.result.finalScore === null) return base.salvar(id, s, r);
+      tentativas++;
+      relogio += 6_000; // cada tentativa "demora" 6 s (o banco não responde até o prazo da consulta)
+      throw bancoCaiu();
+    },
+  };
+  const sv = servicoComNota(store, registrar, { agoraMs: () => relogio });
+  const { sessionId } = await sv.comecar("backend");
+  assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal");
+  assert.equal(tentativas, 1, "passou de 5 s: não tenta de novo (o pior caso cabe no prazo da tela)");
+  const fins = eventos().filter((e) => e.evento === "fim");
+  assert.deepEqual([fins[0].gravado, fins[0].semNotaPorque], [false, "banco"]);
 });
