@@ -350,3 +350,21 @@ test("VC-38 [postgres]: banco travado → a operação desiste no prazo com Banc
     await rapido.end();
   }
 });
+
+// ---- revisão do PR: conexão parada que cai não some em silêncio ----
+
+test("VC-38/VC-39: conexão do pool que cai vira linha de erro no log (nome e código), sem derrubar o processo", async () => {
+  const { criarPool } = await import("../src/store/postgres.ts");
+  const { criarRegistrador } = await import("../src/log/registro.ts");
+  const linhas: string[] = [];
+  const pool = criarPool("postgres://ninguem:x@127.0.0.1:9/nada", { registrar: criarRegistrador((l) => linhas.push(l)) });
+  try {
+    pool.emit("error", Object.assign(new Error("terminating connection senha=segredo"), { code: "57P01" }));
+    assert.equal(linhas.length, 1);
+    const e = JSON.parse(linhas[0]);
+    assert.deepEqual([e.evento, e.onde, e.nome, e.codigo], ["erro", "pool", "Error", "57P01"]);
+    assert.ok(!linhas[0].includes("segredo"));
+  } finally {
+    await pool.end();
+  }
+});

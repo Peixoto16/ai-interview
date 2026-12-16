@@ -26,6 +26,22 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    # Um Postgres só para os testes (VC-36/37/38). Senha de teste, nenhum segredo: some quando o job acaba.
+    # Sem ele, os testes de banco falham no CI (test/apoio-banco.ts), nunca são pulados em silêncio.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ai_interview
+          POSTGRES_PASSWORD: dev-local-apenas
+          POSTGRES_DB: ai_interview_teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ai_interview -d ai_interview_teste"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +53,8 @@ jobs:
       # Instala exatamente as versões do package-lock (o SDK da Anthropic). Esta etapa não tem segredos.
       - run: npm ci --ignore-scripts
       - run: npm test
+        env:
+          DATABASE_URL_TESTE: postgres://ai_interview:dev-local-apenas@127.0.0.1:5432/ai_interview_teste
 
   review:
     needs: testes

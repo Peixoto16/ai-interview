@@ -47,7 +47,7 @@ if (vagas.size === 0) {
 let store: SessionStore;
 let ondeGuarda: string;
 if (process.env.DATABASE_URL) {
-  const pool = criarPool(process.env.DATABASE_URL);
+  const pool = criarPool(process.env.DATABASE_URL, { registrar });
   try {
     await prepararBanco(pool);
   } catch {

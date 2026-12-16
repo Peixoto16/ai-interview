@@ -19,6 +19,8 @@ import type { SessaoEmAndamento } from "../loop/passo.ts";
 import type { SessaoGravada } from "../loop/entrevista.ts";
 import { LotadoError, BancoIndisponivel, congelar, INATIVA_MS, ENCERRADA_MS } from "./sessoes.ts";
 import type { SessionStore, SessaoGuardada } from "./sessoes.ts";
+import { eventoDeErro } from "../log/registro.ts";
+import type { Registrar } from "../log/registro.ts";
 
 const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS sessoes (
@@ -43,7 +45,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // caiu com a conexão aberta) vira BancoIndisponivel → 503, e a trava é solta; nunca um pedido parado.
 export const PRAZO_CONSULTA_MS = 10_000;
 
-export function criarPool(connectionString: string, op: { consultaMs?: number; options?: string; max?: number } = {}): Pool {
+export function criarPool(connectionString: string, op: { consultaMs?: number; options?: string; max?: number; registrar?: Registrar } = {}): Pool {
   const ms = op.consultaMs ?? PRAZO_CONSULTA_MS;
   const pool = new pg.Pool({
     connectionString,
@@ -54,7 +56,9 @@ export function criarPool(connectionString: string, op: { consultaMs?: number; o
     keepAlive: true,
     ...(op.options ? { options: op.options } : {}),
   });
-  pool.on("error", () => {}); // conexão parada que cai: o próximo pedido tenta outra (e vira 503 se o banco sumiu)
+  // Conexão parada que cai: o processo NÃO cai (o próximo pedido tenta outra, e vira 503 se o banco
+  // sumiu), mas fica uma linha no log (VC-39: só nome e código) para o dono saber.
+  pool.on("error", (e) => op.registrar?.(eventoDeErro("pool", e)));
   return pool;
 }
 

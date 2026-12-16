@@ -1,6 +1,7 @@
 // Apoio dos testes que usam o Postgres (etapa B). Cada arquivo de teste usa o seu próprio "schema"
 // (uma pasta dentro do banco), para os arquivos, que rodam ao mesmo tempo, não se atrapalharem.
 // Banco desligado → undefined, e o teste é PULADO com aviso (nunca passa verde em silêncio).
+// No CI (CI=true) é diferente: sem banco, FALHA.
 import pg from "pg";
 import type { Pool } from "pg";
 import { prepararBanco } from "../src/store/postgres.ts";
@@ -30,6 +31,8 @@ async function abrir(esquema: string): Promise<Pool | undefined> {
     return pool;
   } catch {
     await pool.end().catch(() => {});
+    // No CI, pular seria um verde falso (VC-36/37/38 sem teste): lá, sem banco é erro.
+    if (process.env.CI === "true") throw new Error("CI sem banco: o serviço postgres do workflow não respondeu");
     return undefined;
   }
 }
