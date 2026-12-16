@@ -5,6 +5,12 @@
 import type { SessaoGuardada } from "../store/sessoes.ts";
 import type { ResumoSessao } from "../store/consulta.ts";
 
+// Texto do candidato e da IA é dado não confiável: tira os caracteres de controle (que podem apagar a
+// tela, mudar o título ou esconder linhas no terminal) e os de inverter a direção do texto. Fica a
+// quebra de linha e o tab. Só na hora de mostrar: o que está guardado não muda (o replay precisa dele).
+const CONTROLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+const limpar = (t: string) => t.replace(CONTROLE, "");
+
 function rotulo(t: { source: "ai" | "fallback"; followUpVerified: boolean }): string {
   if (t.source === "fallback") return "plano B";
   return t.followUpVerified ? "aprofundamento verificado" : "nova";
@@ -30,7 +36,7 @@ export function descreverSessao(g: SessaoGuardada): string[] {
   }
   const fb = r.meta.feedback;
   linhas.push(`Feedback: ${fb?.texto ? "saiu" : fb ? `recusado (${fb.motivo ?? "sem motivo"})` : "não chamado"}`);
-  return linhas;
+  return linhas.map(limpar);
 }
 
 const data = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");

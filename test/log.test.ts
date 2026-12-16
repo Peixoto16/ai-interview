@@ -6,7 +6,9 @@ import { criarRegistrador, eventoDeErro } from "../src/log/registro.ts";
 import type { Evento } from "../src/log/registro.ts";
 import { criarApi } from "../src/api/app.ts";
 import { criarServidor } from "../src/api/servidor.ts";
-import { storeNaMemoria } from "../src/store/sessoes.ts";
+import { storeNaMemoria, BancoIndisponivel } from "../src/store/sessoes.ts";
+import { criarServicoDeEntrevista } from "../src/api/services/entrevista.service.ts";
+import { ServicoIndisponivel } from "../src/api/models/erros.ts";
 import type { SessionStore } from "../src/store/sessoes.ts";
 import { registroDa } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
@@ -159,4 +161,50 @@ test("VC-39: erro interno vira evento de erro com nome e código, e o candidato 
   } finally {
     await t.fechar();
   }
+});
+
+// ---- revisão do PR: banco caído e ordem do log ----
+
+const bancoCaiu = () => new BancoIndisponivel(Object.assign(new Error("ECONNREFUSED 127.0.0.1:5433 senha=segredo"), { code: "ECONNREFUSED" }));
+
+test("VC-39: o erro do banco leva o código que está dentro dele (cause), nunca a mensagem", () => {
+  const e = eventoDeErro("banco", bancoCaiu());
+  assert.deepEqual(e, { evento: "erro", onde: "banco", nome: "BancoIndisponivel", codigo: "ECONNREFUSED" });
+});
+
+test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro no log (nome e código, sem a mensagem), sem linha de turno", async () => {
+  const { linhas, registrar, eventos } = capturar();
+  const base = storeNaMemoria();
+  let caido = false;
+  const store: SessionStore = { ...base, salvar: async (...a) => { if (caido) throw bancoCaiu(); return base.salvar(...a); } };
+  const sv = criarServicoDeEntrevista({ store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar });
+  const { sessionId } = await sv.comecar("backend");
+  caido = true;
+  await assert.rejects(sv.responder(sessionId, resposta(0)), ServicoIndisponivel);
+  const erros = eventos().filter((e) => e.evento === "erro");
+  assert.equal(erros.length, 1);
+  assert.deepEqual([erros[0].onde, erros[0].nome, erros[0].codigo], ["banco", "BancoIndisponivel", "ECONNREFUSED"]);
+  assert.equal(eventos().some((e) => e.evento === "turno"), false, "o turno não foi salvo: não pode aparecer no log");
+  assert.ok(!linhas.join("").includes("segredo"));
+});
+
+test("VC-39: se a gravação da nota falhar, o log NÃO diz que a entrevista acabou com nota", async () => {
+  const { registrar, eventos } = capturar();
+  const base = storeNaMemoria();
+  const store: SessionStore = {
+    ...base,
+    salvar: async (id, s, r) => { if (r.result.finalScore !== null) throw bancoCaiu(); return base.salvar(id, s, r); },
+  };
+  const sv = criarServicoDeEntrevista({
+    store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar,
+    aoEncerrar: async (s) => { const r = registroDa(s); return { ...r, result: { ...r.result, finalScore: 77 } }; },
+  });
+  const { sessionId } = await sv.comecar("backend");
+  let caiu = false;
+  for (let i = 0; i < 20 && !caiu; i++) {
+    try { await sv.responder(sessionId, resposta(i)); } catch (e) { assert.ok(e instanceof ServicoIndisponivel); caiu = true; }
+  }
+  assert.ok(caiu, "chegou ao fim e a gravação da nota falhou");
+  assert.equal(eventos().some((e) => e.evento === "fim"), false, "a nota não foi guardada: o log não pode dizer que foi");
+  assert.ok(eventos().some((e) => e.evento === "turno"), "os turnos salvos continuam no log");
 });

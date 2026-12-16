@@ -100,3 +100,14 @@ test("VC-40: sem DATABASE_URL o comando explica o que fazer e sai com erro", () 
   assert.match(r.stderr, /DATABASE_URL/);
   assert.match(r.stderr, /docker compose up -d/);
 });
+
+test("VC-40: caracteres de controle (do candidato ou da IA) não chegam ao terminal do dono; a quebra de linha fica", async () => {
+  const s = await entrevistaMista(2);
+  const t0 = s.state.turns[0];
+  const turnos = [{ ...t0, question: "Pergunta\u001b]0;titulo\u0007 boa", answer: "linha 1\nlinha 2\u001b[2J\u001b[1;1H escondido ‮etset\u0000\u009b" }, ...s.state.turns.slice(1)];
+  const sessao = { ...s, state: { ...s.state, turns: turnos } };
+  const texto = descreverSessao({ id: "abc", vagaId: "backend", sessao, registro: registroDa(s) }).join("\n");
+  assert.doesNotMatch(texto, /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]/);
+  assert.ok(texto.includes("linha 1\n"), "a quebra de linha da resposta continua");
+  assert.ok(texto.includes("escondido"), "o texto em volta continua");
+});

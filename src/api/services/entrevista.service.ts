@@ -18,7 +18,7 @@ import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
 import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida, ServicoIndisponivel } from "../models/erros.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
-import { semRegistro } from "../../log/registro.ts";
+import { semRegistro, eventoDeErro } from "../../log/registro.ts";
 import type { Registrar } from "../../log/registro.ts";
 import type { ComecouDto, PassoDto, SituacaoDto, VagaVisivel } from "../models/respostas.ts";
 
@@ -42,20 +42,22 @@ export interface ServicoDeEntrevista {
   ver(id: string): Promise<SituacaoDto>;
 }
 
-// VC-38: o banco caiu → erro com nome (503 no controller); o detalhe fica no `cause`, nunca vai ao candidato.
-async function semBancoCaido<T>(fazer: () => Promise<T>): Promise<T> {
-  try {
-    return await fazer();
-  } catch (e) {
-    if (e instanceof BancoIndisponivel) throw new ServicoIndisponivel();
-    throw e;
-  }
-}
-
 export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevista {
   const { store } = deps;
   const aoEncerrar = deps.aoEncerrar ?? (async (s: SessaoEmAndamento) => registroDa(s));
   const registrar = deps.registrar ?? semRegistro;
+
+  // VC-38: o banco caiu → erro com nome (503 no controller); o detalhe fica no `cause`, nunca vai ao candidato.
+  // VC-39: antes, uma linha de erro no log (só nome e código), para o dono saber que foi o banco.
+  async function semBancoCaido<T>(fazer: () => Promise<T>): Promise<T> {
+    try {
+      return await fazer();
+    } catch (e) {
+      if (!(e instanceof BancoIndisponivel)) throw e;
+      registrar(eventoDeErro("banco", e));
+      throw new ServicoIndisponivel();
+    }
+  }
 
   // VC-39: o que aconteceu neste turno, só em categorias e números (nunca a pergunta nem a resposta).
   function registrarTurno(id: string, antes: SessaoEmAndamento, depois: SessaoEmAndamento, ms: number) {
@@ -132,13 +134,15 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         if (acabou(atual)) throw new EntrevistaEncerrada();
         const t0 = performance.now();
         const s = await darPasso(atual, resposta, deps.call, deps.timeoutMs);
-        registrarTurno(id, atual, s, Math.round(performance.now() - t0));
+        const msTurno = Math.round(performance.now() - t0);
         await store.salvar(id, s, registroDa(s)); // a resposta fica salva antes de qualquer outra coisa
+        registrarTurno(id, atual, s, msTurno); // o log só conta o que foi guardado
         if (!acabou(s)) return { pergunta: s.state.current!.question };
         const t1 = performance.now();
         const registro = await avaliarSemQuebrar(s, id); // avaliação (se falhar, fica sem nota)
-        registrarFim(id, s, registro, Math.round(performance.now() - t1));
+        const msFim = Math.round(performance.now() - t1);
         await store.salvar(id, s, registro);
+        registrarFim(id, s, registro, msFim); // depois de salvar: o log não anuncia nota que não foi guardada
         return { fim: true };
       } finally {
         await store.liberar(id); // a trava é solta mesmo se algo falhar

@@ -32,8 +32,12 @@ export function criarRegistrador(
 export const semRegistro: Registrar = () => {};
 
 // Um erro vira só NOME e CÓDIGO. A mensagem pode ter endereço do banco, senha ou texto do pedido.
+const codigoDe = (e: unknown): string | null =>
+  e !== null && typeof e === "object" && typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : null;
+
 export function eventoDeErro(onde: string, e: unknown): Evento {
   const nome = e instanceof Error ? e.name : "desconhecido";
-  const codigo = e !== null && typeof e === "object" && typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : null;
+  // O código pode estar no próprio erro ou no erro de dentro (cause): o BancoIndisponivel guarda o do `pg`.
+  const codigo = codigoDe(e) ?? (e instanceof Error ? codigoDe(e.cause) : null);
   return { evento: "erro", onde, nome, codigo };
 }

@@ -32,6 +32,7 @@
 | A23 | Injeção de SQL: mandar texto que vira comando no banco | um id de sessão como `'; DROP TABLE sessoes; --` no caminho, ou uma resposta com SQL | toda consulta usa parâmetros (`$1`), e um teste de estrutura proíbe `${...}` dentro de SQL; id que não é UUID nem chega ao banco; a sessão é guardada como texto JSON (o banco não interpreta) | VC-36, `src/store/postgres.ts`, `src/store/consulta.ts` |
 | A24 | O log vazar o que o candidato escreveu, a chave ou a senha do banco | resposta com texto sensível; motivo do avaliador que cita a resposta; erro do banco com o endereço e a senha | o registrador só aceita texto curto, número, sim/não ou vazio (objeto é descartado); o "sem nota" vai só como tipo; erro vira só nome e código; teste com texto marcado (`RESPOSTA-SECRETA`, `sk-ant`) prova que nada disso aparece | VC-39, `src/log/registro.ts` |
 | A25 | Alguém de fora alcançar o banco | procurar a porta 5432/5433 aberta na rede | no desenvolvimento, a porta fica presa em `127.0.0.1` e a senha `dev-local-apenas` só vale ali; a `DATABASE_URL` mora no `.env` e nunca é mostrada (nem no erro de partida); no banco da web: senha própria e SSL (etapa C) | `docker-compose.yml`, `src/cli/servidor.ts` |
+| A26 | Candidato mexer no terminal do dono | resposta com caracteres de controle (apagar a tela, esconder linhas, inverter o texto) para enganar quem lê no `npm run entrevistas` | a lupa tira esses caracteres antes de mostrar (fica a quebra de linha); o guardado não muda | `src/cli/descrever-sessao.ts` |
 
 ## Limites conhecidos (aceitos de propósito)
 
