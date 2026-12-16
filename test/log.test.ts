@@ -69,7 +69,7 @@ async function servidorDeTeste(extra: { call?: LlmCall; store?: SessionStore; ao
     return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
   };
   const fechar = () => new Promise<void>((ok) => srv.close(() => ok()));
-  return { ...cap, pedir, fechar };
+  return { ...cap, pedir, fechar, base: `http://127.0.0.1:${porta}` };
 }
 
 const SEGREDO = "RESPOSTA-SECRETA-123 sk-ant-api03-FAKE";
@@ -188,23 +188,89 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
   assert.ok(!linhas.join("").includes("segredo"));
 });
 
-test("VC-39: se a gravação da nota falhar, o log NÃO diz que a entrevista acabou com nota", async () => {
-  const { registrar, eventos } = capturar();
-  const base = storeNaMemoria();
-  const store: SessionStore = {
-    ...base,
-    salvar: async (id, s, r) => { if (r.result.finalScore !== null) throw bancoCaiu(); return base.salvar(id, s, r); },
-  };
-  const sv = criarServicoDeEntrevista({
+// O fim com nota é a parte cara (a avaliação é paga): se o banco piscar ao gravar a nota, insiste.
+function servicoComNota(store: SessionStore, registrar: ReturnType<typeof capturar>["registrar"]) {
+  return criarServicoDeEntrevista({
     store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar,
+    esperasSalvarMs: [1, 1],
     aoEncerrar: async (s) => { const r = registroDa(s); return { ...r, result: { ...r.result, finalScore: 77 } }; },
   });
+}
+async function responderAteOFim(sv: ReturnType<typeof criarServicoDeEntrevista>, id: string) {
+  for (let i = 0; i < 20; i++) if ("fim" in (await sv.responder(id, resposta(i)))) return true;
+  return false;
+}
+
+test("VC-38/VC-39: o banco pisca ao gravar a nota → tenta de novo, a nota fica guardada e o fim diz gravado", async () => {
+  const { registrar, eventos } = capturar();
+  const base = storeNaMemoria();
+  let falhas = 0;
+  const store: SessionStore = {
+    ...base,
+    salvar: async (id, s, r) => { if (r.result.finalScore !== null && falhas++ < 2) throw bancoCaiu(); return base.salvar(id, s, r); },
+  };
+  const sv = servicoComNota(store, registrar);
   const { sessionId } = await sv.comecar("backend");
-  let caiu = false;
-  for (let i = 0; i < 20 && !caiu; i++) {
-    try { await sv.responder(sessionId, resposta(i)); } catch (e) { assert.ok(e instanceof ServicoIndisponivel); caiu = true; }
+  assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal");
+  const visto = await sv.ver(sessionId);
+  assert.ok("resultado" in visto && visto.resultado.finalScore === 77, `a nota paga não se perdeu: ${JSON.stringify(visto)}`);
+  const fins = eventos().filter((e) => e.evento === "fim");
+  assert.equal(fins.length, 1);
+  assert.deepEqual([fins[0].nota, fins[0].gravado], [77, true]);
+});
+
+test("VC-38/VC-39: o banco não volta ao gravar a nota → fim normal para o candidato, log diz gravado: false, sem nota inventada", async () => {
+  const { registrar, eventos, linhas } = capturar();
+  const base = storeNaMemoria();
+  let tentativas = 0;
+  const store: SessionStore = {
+    ...base,
+    salvar: async (id, s, r) => { if (r.result.finalScore !== null) { tentativas++; throw bancoCaiu(); } return base.salvar(id, s, r); },
+  };
+  const sv = servicoComNota(store, registrar);
+  const { sessionId } = await sv.comecar("backend");
+  assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal, não um erro");
+  assert.equal(tentativas, 3, "tentou 3 vezes");
+  const fins = eventos().filter((e) => e.evento === "fim");
+  assert.equal(fins.length, 1);
+  assert.deepEqual([fins[0].gravado, fins[0].semNotaPorque], [false, "banco"]);
+  assert.ok(eventos().some((e) => e.evento === "erro" && e.onde === "banco" && e.codigo === "ECONNREFUSED"));
+  assert.ok(!linhas.join("").includes("segredo"));
+  const visto = await sv.ver(sessionId); // o que ficou guardado: encerrada, sem nota, revisão humana
+  assert.ok("resultado" in visto && visto.resultado.finalScore === null && visto.resultado.revisaoHumana === true, JSON.stringify(visto));
+  assert.equal(await base.ocupada(sessionId), false, "a trava foi solta");
+});
+
+test("VC-39: a pessoa corta a conexão no meio do pedido → uma linha de pedido com abortado: true", async () => {
+  let soltar!: () => void;
+  const segurar = new Promise<void>((r) => (soltar = r));
+  let chegou!: () => void;
+  const chegouNaIA = new Promise<void>((r) => (chegou = r));
+  const bom = claudeBom();
+  let n = 0;
+  const call: LlmCall = async (req: LlmRequest) => {
+    if (++n === 1) { chegou(); await segurar; }
+    return bom(req);
+  };
+  const t = await servidorDeTeste({ call });
+  try {
+    const { corpo } = await t.pedir("POST", "/sessoes", { vagaId: "backend" });
+    const caminho = `/sessoes/${corpo.sessionId}/respostas`;
+    const corte = new AbortController();
+    const indo = fetch(`${t.base}${caminho}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resposta: resposta(0) }), signal: corte.signal }).catch(() => "cortado");
+    await chegouNaIA;
+    corte.abort();
+    assert.equal(await indo, "cortado");
+    await new Promise((r) => setTimeout(r, 50));
+    soltar();
+    await new Promise((r) => setTimeout(r, 100));
+    const deste = t.eventos().filter((e) => e.evento === "pedido" && e.caminho === caminho);
+    assert.equal(deste.length, 1, "uma linha só");
+    assert.equal(deste[0].abortado, true);
+    const normal = t.eventos().find((e) => e.evento === "pedido" && e.caminho === "/sessoes")!;
+    assert.equal("abortado" in normal, false, "pedido que terminou normal não ganha o campo");
+  } finally {
+    soltar();
+    await t.fechar();
   }
-  assert.ok(caiu, "chegou ao fim e a gravação da nota falhou");
-  assert.equal(eventos().some((e) => e.evento === "fim"), false, "a nota não foi guardada: o log não pode dizer que foi");
-  assert.ok(eventos().some((e) => e.evento === "turno"), "os turnos salvos continuam no log");
 });

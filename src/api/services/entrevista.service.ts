@@ -33,6 +33,8 @@ export interface DepsDoServico {
   aoEncerrar?: (s: SessaoEmAndamento, id: string) => Promise<SessaoGravada>;
   // O log (VC-39). Padrão: não registra nada.
   registrar?: Registrar;
+  // Pausas entre as tentativas de gravar a nota (VC-38). Padrão: 0,2 s e 1 s (3 tentativas).
+  esperasSalvarMs?: readonly number[];
 }
 
 export interface ServicoDeEntrevista {
@@ -75,7 +77,7 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
   }
 
   // VC-39: o fim. O motivo de "sem nota" vai só como TIPO: o texto do avaliador cita a resposta do candidato.
-  function registrarFim(id: string, s: SessaoEmAndamento, r: SessaoGravada, ms: number) {
+  function registrarFim(id: string, s: SessaoEmAndamento, r: SessaoGravada, ms: number, gravado: boolean) {
     const nota = r.result.finalScore;
     const fb = r.meta.feedback;
     registrar({
@@ -85,11 +87,31 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
       incompleta: s.state.incomplete,
       perguntas: s.turns.length,
       nota,
-      semNotaPorque: nota !== null ? null : r.meta.avaliacao ? "avaliacao" : "nao-liberada",
+      semNotaPorque: !gravado ? "banco" : nota !== null ? null : r.meta.avaliacao ? "avaliacao" : "nao-liberada",
       bandeiras: r.result.flags.length,
       feedback: fb?.texto ? "saiu" : fb ? "recusado" : "nao-chamado",
       ms,
+      gravado, // false: a nota foi calculada (e paga), mas o banco não aceitou; a sessão ficou sem nota
     });
+  }
+
+  // VC-38: gravar o fim é o passo caro de perder (a avaliação já foi paga). Se o banco piscar, insiste;
+  // se não voltar, devolve false (quem chama decide). Outro erro (bug) sobe como sempre.
+  const esperas = deps.esperasSalvarMs ?? [200, 1000];
+  async function salvarComInsistencia(id: string, s: SessaoEmAndamento, r: SessaoGravada): Promise<boolean> {
+    for (let tentativa = 0; ; tentativa++) {
+      try {
+        await store.salvar(id, s, r);
+        return true;
+      } catch (e) {
+        if (!(e instanceof BancoIndisponivel)) throw e;
+        if (tentativa >= esperas.length) {
+          registrar(eventoDeErro("banco", e));
+          return false;
+        }
+        await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
+      }
+    }
   }
 
   // Degradação elegante (Cap. 5): a resposta já está salva; se a avaliação explodir, o candidato
@@ -141,8 +163,11 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         const t1 = performance.now();
         const registro = await avaliarSemQuebrar(s, id); // avaliação (se falhar, fica sem nota)
         const msFim = Math.round(performance.now() - t1);
-        await store.salvar(id, s, registro);
-        registrarFim(id, s, registro, msFim); // depois de salvar: o log não anuncia nota que não foi guardada
+        // Depois de salvar: o log diz se a nota foi guardada. Se o banco não voltou, a sessão já está
+        // guardada como encerrada sem nota (o salvar do turno), e vai para revisão humana: o candidato
+        // recebe o fim normal, como quando a avaliação falha (VC-25), em vez de um erro sem saída.
+        const gravado = await salvarComInsistencia(id, s, registro);
+        registrarFim(id, s, registro, msFim, gravado);
         return { fim: true };
       } finally {
         await store.liberar(id); // a trava é solta mesmo se algo falhar

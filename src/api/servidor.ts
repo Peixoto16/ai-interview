@@ -45,8 +45,12 @@ export function criarServidor(
     const inicio = performance.now();
     const metodo = req.method ?? "";
     const caminho = (req.url ?? "").split("?")[0];
-    res.once("finish", () =>
-      op.registrar?.({ evento: "pedido", metodo, caminho, status: res.statusCode, ms: Math.round(performance.now() - inicio) }),
+    // "close" vem sempre, uma vez (terminou ou a pessoa cortou a conexão); "finish" não vem se ela cortou.
+    res.once("close", () =>
+      op.registrar?.({
+        evento: "pedido", metodo, caminho, status: res.statusCode, ms: Math.round(performance.now() - inicio),
+        ...(res.writableFinished ? {} : { abortado: true }),
+      }),
     );
 
     const pedacos: Buffer[] = [];

@@ -4,6 +4,7 @@
 
 import type { Pool } from "pg";
 import type { SessaoGuardada } from "./sessoes.ts";
+import { UUID } from "./postgres.ts"; // a mesma regra de "parece um id nosso" do store
 
 export interface ResumoSessao {
   id: string;
@@ -14,7 +15,6 @@ export interface ResumoSessao {
   nota: number | null;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listarSessoes(pool: Pool, limite = 20): Promise<ResumoSessao[]> {
   const r = await pool.query<{ id: string; vaga_id: string; atualizada_em: string; encerrada: boolean; perguntas: number; nota: number | null }>(

@@ -25,10 +25,11 @@ Antes de publicar o site (etapa C), isso precisa existir. E tem um risco junto: 
 ## Consequência
 
 - As entrevistas sobrevivem a reiniciar, e o replay vale para as da tela.
-- A biblioteca `pg` entrou (versão exata). Os testes de banco precisam do Docker ligado; sem ele, aparecem como **pulados**, nunca verdes.
+- A biblioteca `pg` entrou (versão exata). Os testes de banco precisam de um Postgres. No PC, sem o Docker ligado, aparecem como **pulados**, nunca verdes. No CI (`CI=true`), o workflow liga um Postgres só para os testes e, se ele não responder, os testes **reprovam** (não pulam).
 - **Limite aceito:** a trava contra clique duplo fica na memória do processo. Vale para **um servidor só**. Se um dia houver dois, a trava tem que ir para o banco.
 - **Limite aceito:** a sessão inteira é regravada a cada resposta (alguns KB). Para o volume de agora (eu e conhecidos), não pesa.
 - Toda consulta tem prazo de **10 s** (o cliente desiste e o banco cancela). Banco travado vira 503 e solta a trava, em vez de prender o pedido para sempre.
 - Criar entrevista passa por uma **fila** dentro do processo (uma por vez), para o limite de 1000 valer mesmo numa rajada. Também só vale para um servidor só.
+- Gravar a nota do fim tenta **3 vezes** (pausas de 0,2 s e 1 s), porque a avaliação já foi paga. Se o banco não voltar, o candidato recebe o fim normal, a sessão fica encerrada sem nota (revisão humana) e o log diz `gravado: false`.
 - Uma sessão que estava "avaliando" quando o servidor desligou fica encerrada sem nota (revisão humana).
 - Ainda faltam: aviso de privacidade na tela, apagar a pedido da pessoa, backup e métricas de custo. Ficam para antes de abrir para outras pessoas (etapas A e C).
