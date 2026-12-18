@@ -71,7 +71,7 @@ test("VC-21: entrevista inteira pelas rotas gera a mesma sessão que o terminal"
   assert.equal(todas.at(-1)?.corpo.fim, true);
   let i = 0;
   const r = await runInterview({ vaga, config: DEFAULT_CONFIG, call: claudeBom(), ask: async () => resposta(i++), model: "fake" });
-  assert.deepEqual(store.ler(id)?.registro, r.record);
+  assert.deepEqual((await store.ler(id))?.registro, r.record);
 });
 
 test("VC-21: a rota não decide (IA dizendo done desde o início não encerra antes do harness)", async () => {
@@ -104,7 +104,7 @@ test("VC-22: a vaga vem do registro da sessão, não do pedido", async () => {
   const id = await comecar(pedir, "dados");
   const r = await pedir("POST", `/sessoes/${id}/respostas`, { resposta: "uma resposta" });
   assert.equal(r.corpo.pergunta, outra.fallbackQuestion); // plano B da vaga "dados"
-  assert.equal(store.ler(id)?.vagaId, "dados");
+  assert.equal((await store.ler(id))?.vagaId, "dados");
 });
 
 test("VC-23: pedido inválido → 400 com erro curto", async () => {
@@ -171,8 +171,8 @@ test("VC-24: duas respostas ao mesmo tempo → uma 200 e uma 409; só um turno g
   erroCurto(segunda);
   soltar();
   assert.equal((await primeira).status, 200);
-  assert.equal(store.ler(id)?.sessao.turns.length, 1);
-  assert.equal(store.ler(id)?.sessao.turns[0].answer, "primeira");
+  assert.equal((await store.ler(id))?.sessao.turns.length, 1);
+  assert.equal((await store.ler(id))?.sessao.turns[0].answer, "primeira");
 });
 
 test("VC-24: avaliação do fim que lança → o candidato recebe {fim: true}, fica sem nota com o motivo gravado e a trava é solta", async () => {
@@ -186,9 +186,9 @@ test("VC-24: avaliação do fim que lança → o candidato recebe {fim: true}, f
   const ultima = todas.at(-1)!;
   assert.equal(ultima.status, 200);
   assert.deepEqual(ultima.corpo, { fim: true });
-  assert.equal(store.ocupar(id), true); // trava foi solta
-  store.liberar(id);
-  const gravado = store.ler(id)!.registro;
+  assert.equal(await store.ocupar(id), true); // trava foi solta
+  await store.liberar(id);
+  const gravado = (await store.ler(id))!.registro;
   assert.equal(gravado.result.finalScore, null);
   assert.match(gravado.meta.avaliacao?.motivo ?? "", /avaliação falhou/);
   const g = await pedir("GET", `/sessoes/${id}`);
@@ -315,4 +315,51 @@ test("VC-26: outro método em /vagas → 405", async () => {
     assert.equal(r.status, 405);
     erroCurto(r);
   }
+});
+
+// ---- VC-38 (etapa B): o banco cai ----
+
+import { BancoIndisponivel } from "../src/store/sessoes.ts";
+import type { SessionStore } from "../src/store/sessoes.ts";
+
+// Um store que funciona (memória) até o banco "cair" na operação escolhida.
+function storeQueCai(op: keyof SessionStore) {
+  const base = storeNaMemoria();
+  const estado = { caido: false };
+  const st = { ...base } as SessionStore;
+  (st as Record<string, unknown>)[op] = async (...a: unknown[]) => {
+    if (estado.caido) throw new BancoIndisponivel(new Error("ECONNREFUSED 127.0.0.1:5433 senha=segredo"));
+    return (base[op] as (...x: unknown[]) => unknown)(...a);
+  };
+  return { st, base, cair: () => (estado.caido = true) };
+}
+
+const INDISPONIVEL = { erro: "serviço indisponível, tente de novo" };
+
+test("VC-38: o banco cai no meio da resposta → 503 com frase curta, e a trava é solta", async () => {
+  const { st, base, cair } = storeQueCai("salvar");
+  const { pedir } = montar({ store: st });
+  const id = await comecar(pedir);
+  cair();
+  const r = await pedir("POST", `/sessoes/${id}/respostas`, { resposta: resposta(0) });
+  assert.equal(r.status, 503);
+  assert.deepEqual(r.corpo, INDISPONIVEL);
+  assert.ok(!JSON.stringify(r.corpo).includes("senha"));
+  assert.equal(await base.ocupada(id), false, "a trava foi solta");
+});
+
+test("VC-38: o banco cai ao começar e ao ver → 503", async () => {
+  const c = storeQueCai("criar");
+  c.cair();
+  const r1 = await montar({ store: c.st }).pedir("POST", "/sessoes", { vagaId: "backend" });
+  assert.equal(r1.status, 503);
+  assert.deepEqual(r1.corpo, INDISPONIVEL);
+
+  const v = storeQueCai("ler");
+  const m = montar({ store: v.st });
+  const id = await comecar(m.pedir);
+  v.cair();
+  const r2 = await m.pedir("GET", `/sessoes/${id}`);
+  assert.equal(r2.status, 503);
+  assert.deepEqual(r2.corpo, INDISPONIVEL);
 });

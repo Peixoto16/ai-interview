@@ -13,11 +13,13 @@ import type { Vaga } from "../../policy/context.ts";
 import { comecarSessao, darPasso, registroDa, acabou } from "../../loop/passo.ts";
 import type { SessaoEmAndamento } from "../../loop/passo.ts";
 import type { SessaoGravada } from "../../loop/entrevista.ts";
-import { LotadoError } from "../../store/sessoes.ts";
+import { LotadoError, BancoIndisponivel } from "../../store/sessoes.ts";
 import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
-import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida } from "../models/erros.ts";
+import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida, ServicoIndisponivel } from "../models/erros.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
+import { semRegistro, eventoDeErro } from "../../log/registro.ts";
+import type { Registrar } from "../../log/registro.ts";
 import type { ComecouDto, PassoDto, SituacaoDto, VagaVisivel } from "../models/respostas.ts";
 
 export interface DepsDoServico {
@@ -29,18 +31,95 @@ export interface DepsDoServico {
   timeoutMs?: number;
   // O que fazer quando a entrevista acaba (a avaliação). Padrão: sem nota.
   aoEncerrar?: (s: SessaoEmAndamento, id: string) => Promise<SessaoGravada>;
+  // O log (VC-39). Padrão: não registra nada.
+  registrar?: Registrar;
+  // Pausas entre as tentativas de gravar a nota (VC-38). Padrão: 0,2 s e 1 s (3 tentativas).
+  esperasSalvarMs?: readonly number[];
+  // Relógio para o prazo de insistir (padrão: performance.now). Os testes trocam para não esperar.
+  agoraMs?: () => number;
 }
 
 export interface ServicoDeEntrevista {
   listarVagas(): VagaVisivel[];
-  comecar(vagaId: string): ComecouDto;
+  comecar(vagaId: string): Promise<ComecouDto>;
   responder(id: string, resposta: string): Promise<PassoDto>;
-  ver(id: string): SituacaoDto;
+  ver(id: string): Promise<SituacaoDto>;
 }
 
 export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevista {
   const { store } = deps;
   const aoEncerrar = deps.aoEncerrar ?? (async (s: SessaoEmAndamento) => registroDa(s));
+  const registrar = deps.registrar ?? semRegistro;
+
+  // VC-38: o banco caiu → erro com nome (503 no controller); o detalhe fica no `cause`, nunca vai ao candidato.
+  // VC-39: antes, uma linha de erro no log (só nome e código), para o dono saber que foi o banco.
+  async function semBancoCaido<T>(fazer: () => Promise<T>): Promise<T> {
+    try {
+      return await fazer();
+    } catch (e) {
+      if (!(e instanceof BancoIndisponivel)) throw e;
+      registrar(eventoDeErro("banco", e));
+      throw new ServicoIndisponivel();
+    }
+  }
+
+  // VC-39: o que aconteceu neste turno, só em categorias e números (nunca a pergunta nem a resposta).
+  function registrarTurno(id: string, antes: SessaoEmAndamento, depois: SessaoEmAndamento, ms: number) {
+    const planoB = depois.state.fallbackLog.length > antes.state.fallbackLog.length;
+    const falhou = depois.falhas.length > antes.falhas.length;
+    registrar({
+      evento: "turno",
+      sessao: id,
+      turno: depois.turns.length,
+      planoB,
+      motivoPlanoB: planoB ? (falhou ? "chamada-falhou" : "saida-recusada") : null,
+      followUp: depois.state.verifiedFollowUps > antes.state.verifiedFollowUps,
+      ms,
+    });
+  }
+
+  // VC-39: o fim. O motivo de "sem nota" vai só como TIPO: o texto do avaliador cita a resposta do candidato.
+  function registrarFim(id: string, s: SessaoEmAndamento, r: SessaoGravada, ms: number, gravado: boolean) {
+    const nota = r.result.finalScore;
+    const fb = r.meta.feedback;
+    registrar({
+      evento: "fim",
+      sessao: id,
+      motivoFim: s.state.endReason,
+      incompleta: s.state.incomplete,
+      perguntas: s.turns.length,
+      nota,
+      semNotaPorque: !gravado ? "banco" : nota !== null ? null : r.meta.avaliacao ? "avaliacao" : "nao-liberada",
+      bandeiras: r.result.flags.length,
+      feedback: fb?.texto ? "saiu" : fb ? "recusado" : "nao-chamado",
+      ms,
+      gravado, // false: a nota foi calculada (e paga), mas o banco não aceitou; a sessão ficou sem nota
+    });
+  }
+
+  // VC-38: gravar o fim é o passo caro de perder (a avaliação já foi paga). Se o banco piscar, insiste;
+  // se não voltar, devolve false (quem chama decide). Outro erro (bug) sobe como sempre.
+  // Só insiste se a falha foi RÁPIDA (piscada, conexão recusada). Passou de 5 s, o banco está travado
+  // (cada tentativa pode esperar o prazo da consulta): desiste, para o fim caber no prazo da tela (120 s).
+  const esperas = deps.esperasSalvarMs ?? [200, 1000];
+  const agoraMs = deps.agoraMs ?? (() => performance.now());
+  const PRAZO_INSISTIR_MS = 5_000;
+  async function salvarComInsistencia(id: string, s: SessaoEmAndamento, r: SessaoGravada): Promise<boolean> {
+    const inicio = agoraMs();
+    for (let tentativa = 0; ; tentativa++) {
+      try {
+        await store.salvar(id, s, r);
+        return true;
+      } catch (e) {
+        if (!(e instanceof BancoIndisponivel)) throw e;
+        if (tentativa >= esperas.length || agoraMs() - inicio >= PRAZO_INSISTIR_MS) {
+          registrar(eventoDeErro("banco", e));
+          return false;
+        }
+        await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
+      }
+    }
+  }
 
   // Degradação elegante (Cap. 5): a resposta já está salva; se a avaliação explodir, o candidato
   // não recebe erro. Fica gravado "sem nota" COM o motivo (só no servidor), e vai para revisão humana.
@@ -54,7 +133,7 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
     }
   }
 
-  return {
+  const servico: ServicoDeEntrevista = {
     // A lista para a tela: só o que o candidato precisa para escolher (VC-26).
     listarVagas() {
       return [...deps.vagas]
@@ -62,11 +141,11 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
-    comecar(vagaId) {
+    async comecar(vagaId) {
       const vaga = deps.vagas.get(vagaId); // Map: "__proto__" não acha nada
       if (!vaga) throw new VagaDesconhecida();
       try {
-        const sessionId = store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model));
+        const sessionId = await store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model));
         return { sessionId, pergunta: vaga.openingQuestion };
       } catch (e) {
         if (e instanceof LotadoError) throw new ServidorCheio();
@@ -75,31 +154,52 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
     },
 
     async responder(id, resposta) {
-      const guardada = store.ler(id);
+      const guardada = await store.ler(id);
       if (!guardada) throw new SessaoNaoEncontrada();
       if (acabou(guardada.sessao)) throw new EntrevistaEncerrada();
-      if (!store.ocupar(id)) throw new SessaoOcupada(); // VC-24: clique duplo
+      if (!(await store.ocupar(id))) throw new SessaoOcupada(); // VC-24: clique duplo
       try {
-        const atual = store.ler(id)!.sessao; // relê com a trava na mão
+        const atual = (await store.ler(id))!.sessao; // relê com a trava na mão
         if (acabou(atual)) throw new EntrevistaEncerrada();
+        const t0 = performance.now();
         const s = await darPasso(atual, resposta, deps.call, deps.timeoutMs);
-        store.salvar(id, s, registroDa(s)); // a resposta fica salva antes de qualquer outra coisa
+        const msTurno = Math.round(performance.now() - t0);
+        await store.salvar(id, s, registroDa(s)); // a resposta fica salva antes de qualquer outra coisa
+        registrarTurno(id, atual, s, msTurno); // o log só conta o que foi guardado
         if (!acabou(s)) return { pergunta: s.state.current!.question };
-        store.salvar(id, s, await avaliarSemQuebrar(s, id)); // avaliação (se falhar, fica sem nota)
+        const t1 = performance.now();
+        const registro = await avaliarSemQuebrar(s, id); // avaliação (se falhar, fica sem nota)
+        const msFim = Math.round(performance.now() - t1);
+        // Depois de salvar: o log diz se a nota foi guardada. Se o banco não voltou, a sessão já está
+        // guardada como encerrada sem nota (o salvar do turno), e vai para revisão humana: o candidato
+        // recebe o fim normal, como quando a avaliação falha (VC-25), em vez de um erro sem saída.
+        const gravado = await salvarComInsistencia(id, s, registro);
+        registrarFim(id, s, registro, msFim, gravado);
         return { fim: true };
       } finally {
-        store.liberar(id); // a trava é solta mesmo se algo falhar
+        await store.liberar(id); // a trava é solta mesmo se algo falhar
       }
     },
 
-    ver(id) {
-      const g = store.ler(id);
+    async ver(id) {
+      // A trava é olhada ANTES de ler: se o fim estava rodando, a linha lida pode ser a de antes da nota
+      // (o banco responde depois), e ela não pode aparecer como resultado final. Como a trava só é
+      // solta depois de salvar a nota, quem a viu livre antes de ler já lê a linha nova.
+      const avaliandoAntes = await store.ocupada(id);
+      const g = await store.ler(id);
       if (!g) throw new SessaoNaoEncontrada();
       if (!acabou(g.sessao)) return { encerrada: false, pergunta: g.sessao.state.current!.question };
       // Acabou mas ainda está ocupada = a avaliação do fim está rodando. Mostrar "sem nota" agora
       // pareceria o resultado definitivo; então diz só "avaliando".
-      if (store.ocupada(id)) return { encerrada: true, avaliando: true };
+      if (avaliandoAntes || (await store.ocupada(id))) return { encerrada: true, avaliando: true };
       return { encerrada: true, resultado: resultadoVisivel(g.registro) };
     },
+  };
+
+  return {
+    listarVagas: servico.listarVagas,
+    comecar: (vagaId) => semBancoCaido(() => servico.comecar(vagaId)),
+    responder: (id, resposta) => semBancoCaido(() => servico.responder(id, resposta)),
+    ver: (id) => semBancoCaido(() => servico.ver(id)),
   };
 }

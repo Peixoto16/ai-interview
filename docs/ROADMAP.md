@@ -38,12 +38,13 @@ Ao fim de cada fase, responda em voz alta os "Pare e responda" do capítulo.
 - [x] Fase 10: feedback para o candidato (Cap. 11, cadeia de agentes): o **orientador** (3º agente) explica a nota por área (o que funcionou, onde dava para ser mais claro, a frase da pessoa e uma dica); o verificador em código decide se sai (VC-34) e só roda com nota e sem bandeira (VC-35); a tela mostra um cartão por área; 10 sabotagens, todas vermelhas; revisor novo (nota disfarçada e "aprovado" passavam, "nota fiscal" e "IA generativa" derrubavam o feedback, fim passava do prazo da tela: corrigidos, mais 7 sabotagens vermelhas); ADR 0007 em rascunho; falta a leitura humana de 2 ou 3 feedbacks reais; 412 testes
 
 ## Ao subir para a web (já decidido que vem depois)
+
+Em etapas: **B** guardar e enxergar → **A** proteger a carteira → **C** publicar → **D** login, recrutador, voz.
+
+- [x] **Etapa B (guardar e enxergar):** sessões no **Postgres** (Docker no PC, `DATABASE_URL`; sem ela, memória), mesmo contrato da memória com os mesmos testes (VC-36); apaga o que passou de 30 dias (VC-37); banco fora do ar vira 503 (VC-38); log JSON por pedido, turno, fim e erro, sem nada do candidato (VC-39); `npm run entrevistas` para o dono ler as entrevistas (VC-40); 11 sabotagens, todas vermelhas; revisor novo (achados: a tela podia ver "sem nota" logo depois da nota sair, banco travado prendia o pedido para sempre, rajada de entrevistas passava do limite de 1000: corrigidos, mais 3 sabotagens vermelhas); revisão do PR: queda do banco aparece no log, o log só conta o que foi salvo, a lupa limpa caracteres de controle (A26), mais 5 sabotagens vermelhas; o CI ganhou um Postgres e, lá, banco que não responde reprova (nunca pula), e conexão do banco que cai vai para o log, mais 2 sabotagens vermelhas; a nota do fim tenta gravar 3 vezes (a avaliação já foi paga) e pedido cortado aparece no log, mais 4 sabotagens vermelhas; gravar que não grava nenhuma linha vira erro, como na memória; id só em minúsculas no store (uma trava por sessão) e insistir na nota só até 5 s; ADR 0008 em rascunho; 465 testes
 - Tela: já está em React (Fase 8b). Avaliar o **Next.js** ao publicar (ADR novo): ele substituiria a casca do backend (`servidor.ts`, `router.ts`, `estaticos/`); harness, loop, store, policy e judge não mudam. Antes, medir se a hospedagem aguenta uma chamada de mais de um minuto.
-- Observabilidade:
-  - log do servidor: uma linha por pedido (método, caminho, status, tempo), por turno (pergunta do Claude ou plano B com o motivo, follow-up verificado) e no fim (motivo do fim, nota ou "sem nota" + motivo); o log NUNCA mostra a resposta do candidato, a saída bruta da IA nem a chave (teste garante);
-  - sessões feitas pela tela salvas (no Postgres), para nada se perder ao desligar e o replay funcionar;
-  - depois: log estruturado (JSON) num serviço, métricas (tempo, taxa de plano B, custo por entrevista) e alertas.
-- Banco **Postgres** no lugar da memória (o store já está atrás de uma interface: só entra uma implementação nova).
+- Observabilidade, depois da etapa B: o log JSON num serviço da hospedagem, métricas (tempo, taxa de plano B, **custo por entrevista**) e alertas.
+- Privacidade antes de outras pessoas usarem: aviso na tela ("guardado por 30 dias"), apagar uma entrevista a pedido, backup do banco.
 - HTTPS, hospedagem, rate limit por pessoa e semáforo de chamadas ao Claude.
 - Login (hoje quem tem o link `#sessao=` vê a entrevista).
 - Tela do recrutador, com o **resumo da entrevista para o recrutador** (ficou fora da Fase 10 porque ainda não há onde mostrar); vem junto com o login.

@@ -50,7 +50,19 @@ npm run entrevista   # entrevista de verdade no terminal (precisa de ANTHROPIC_A
 npm run servidor     # servidor + tela: abra http://127.0.0.1:3000/ no navegador (só no seu computador)
 npm run web:dev      # a tela com recarga automática enquanto você edita (com o servidor ligado em outro terminal)
 npm run probe        # testa as suposições sobre a API do Claude e grava a evidência em evidencias/ (custa centavos)
+npm run banco:subir  # liga o Postgres no Docker (só no seu computador, porta 5433)
+npm run entrevistas  # lista as entrevistas guardadas no banco; com `-- <id>`, mostra uma por dentro
 ```
+
+### Guardar as entrevistas (Postgres no Docker)
+
+Sem banco, o servidor guarda as entrevistas na memória e elas somem ao desligar. Para guardar:
+
+1. Tenha o [Docker](https://www.docker.com) instalado e rode `npm.cmd run banco:subir`.
+2. Copie a linha `DATABASE_URL=...` do `.env.example` para o seu `.env`.
+3. Ligue o servidor. A última linha da partida diz onde as entrevistas estão guardadas.
+
+As entrevistas ficam no banco por 30 dias sem uso e depois são apagadas. O servidor escreve um log, uma linha JSON por pedido, turno e fim, que **nunca** mostra o que o candidato escreveu. Para ler uma entrevista inteira, use `npm.cmd run entrevistas`.
 
 No Windows (PowerShell), use `npm.cmd` no lugar de `npm`.
 
@@ -83,7 +95,7 @@ Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevis
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **412 testes** (387 no `node --test` e 25 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **465 testes** (440 no `node --test` e 25 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
