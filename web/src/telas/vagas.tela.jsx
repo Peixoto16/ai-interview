@@ -2,18 +2,27 @@
 
 import { Cabecalho } from "../componentes/cabecalho.jsx";
 import { Aviso } from "../componentes/aviso.jsx";
+import { ControleVoz } from "../componentes/controle-voz.jsx";
 
 /** @typedef {import("../estado/loja.js").Estado} Estado */
 
-/** @param {{ estado: Estado, aoComecar: (vagaId: string) => void, aoTrocarTema: () => void }} props */
-export function VagasTela({ estado, aoComecar, aoTrocarTema }) {
+/**
+ * @param {{
+ *   estado: Estado,
+ *   aoComecar: (vagaId: string) => void,
+ *   aoTrocarTema: () => void,
+ *   acoesDaVoz?: { aoLigar(): void, aoDesligar(): void, aoFalar(): void, aoTerminar(): void },
+ * }} props
+ */
+export function VagasTela({ estado, aoComecar, aoTrocarTema, acoesDaVoz }) {
   const vazia = estado.vagas.length === 0 && !estado.erro;
   return (
     <main className="pagina">
-      <Cabecalho titulo="AI Interview" subtitulo="entrevista por texto" tema={estado.tema} aoTrocarTema={aoTrocarTema} />
+      <Cabecalho titulo="AI Interview" subtitulo={estado.voz.ligada ? "entrevista por voz" : "entrevista por texto"} tema={estado.tema} aoTrocarTema={aoTrocarTema} />
       {estado.erro && <Aviso texto={estado.erro} />}
       <h2>Escolha a vaga</h2>
       <p className="sub">Uma IA vai te fazer de 6 a 12 perguntas. No fim, você recebe uma nota.</p>
+      <ControleVoz voz={estado.voz} naEntrevista={false} enviando={estado.enviando} {...acoesDaVoz} />
       {estado.vagas.map((vaga) => (
         <div className="vaga" key={vaga.id}>
           <div>

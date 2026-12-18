@@ -15,9 +15,13 @@ import { ResultadoTela } from "./telas/resultado.tela.jsx";
  *     comecar(id: string): unknown, editar(texto: string): void, enviar(): unknown,
  *     novaEntrevista(): unknown, trocarTema(): void,
  *   },
+ *   voz: {
+ *     ligar(): void, desligar(): void, ouvirAgora(): void, terminei(): void,
+ *     digitar(texto: string): void, enviar(): void,
+ *   },
  * }} props
  */
-export function App({ loja, controlador }) {
+export function App({ loja, controlador, voz }) {
   const estado = usarLoja(loja);
 
   useEffect(() => {
@@ -25,17 +29,31 @@ export function App({ loja, controlador }) {
   }, [estado.tema]);
 
   const aoTrocarTema = () => controlador.trocarTema();
+  const acoesDaVoz = {
+    aoLigar: () => voz.ligar(),
+    aoDesligar: () => voz.desligar(),
+    aoFalar: () => voz.ouvirAgora(),
+    aoTerminar: () => voz.terminei(),
+  };
 
   if (estado.tela === "vagas") {
-    return <VagasTela estado={estado} aoComecar={(id) => void controlador.comecar(id)} aoTrocarTema={aoTrocarTema} />;
+    return (
+      <VagasTela
+        estado={estado}
+        aoComecar={(id) => void controlador.comecar(id)}
+        aoTrocarTema={aoTrocarTema}
+        acoesDaVoz={acoesDaVoz}
+      />
+    );
   }
   if (estado.tela === "entrevista") {
     return (
       <EntrevistaTela
         estado={estado}
-        aoEditar={(texto) => controlador.editar(texto)}
-        aoEnviar={() => void controlador.enviar()}
+        aoEditar={(texto) => voz.digitar(texto)}
+        aoEnviar={() => voz.enviar()}
         aoTrocarTema={aoTrocarTema}
+        acoesDaVoz={acoesDaVoz}
       />
     );
   }

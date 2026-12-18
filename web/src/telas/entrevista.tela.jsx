@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Cabecalho } from "../componentes/cabecalho.jsx";
 import { Aviso } from "../componentes/aviso.jsx";
+import { ControleVoz } from "../componentes/controle-voz.jsx";
 import { podeEnviar, contador, LIMITE_RESPOSTA } from "../dominio/resposta.js";
 
 /** @typedef {import("../estado/loja.js").Estado} Estado */
@@ -16,9 +17,10 @@ const ID_DA_PERGUNTA = "pergunta-atual";
  *   aoEditar: (texto: string) => void,
  *   aoEnviar: () => void,
  *   aoTrocarTema: () => void,
+ *   acoesDaVoz?: { aoLigar(): void, aoDesligar(): void, aoFalar(): void, aoTerminar(): void },
  * }} props
  */
-export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema }) {
+export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema, acoesDaVoz }) {
   const campo = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
 
   // Pergunta nova (ou fim do envio): o foco vai para o campo, com o cursor no fim do texto.
@@ -45,6 +47,7 @@ export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema }) {
         <span className="pergunta__rotulo">Pergunta</span>
         {estado.pergunta ?? ""}
       </div>
+      <ControleVoz voz={estado.voz} naEntrevista enviando={estado.enviando} {...acoesDaVoz} />
       <textarea
         ref={campo}
         className="campo"

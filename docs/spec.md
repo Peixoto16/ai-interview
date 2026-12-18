@@ -6,8 +6,8 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - Uma pessoa é entrevistada por uma IA sobre uma vaga escolhida e recebe, ao final, uma nota (0 a 100) com pontos fortes e preocupações.
 
 ## Scope boundaries
-- DENTRO: entrevista por turnos de texto, follow-ups, nota final com evidência, sessão salva como registro reproduzível.
-- FORA (v1): voz, vídeo, vários entrevistadores, banco de dados persistente só a partir da etapa B (VC-36).
+- DENTRO: entrevista por turnos de texto, com voz opcional no navegador (VC-41 a VC-46), follow-ups, nota final com evidência, sessão salva como registro reproduzível.
+- FORA (v1): vídeo, vários entrevistadores, banco de dados persistente só a partir da etapa B (VC-36).
 
 ## Constraints
 - A chave da API nunca chega ao navegador.
@@ -72,6 +72,14 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-38 SE o banco não responder durante um pedido, ENTÃO o sistema DEVE responder 503 com "serviço indisponível, tente de novo", sem detalhe interno, soltar a trava da sessão e continuar de pé. SE o banco não aceitar a nota do fim, ENTÃO o sistema DEVE tentar de novo (até 3 tentativas, e só enquanto não passar de 5 s) e, se não conseguir, o candidato DEVE receber o fim normal e a sessão DEVE ficar encerrada sem nota, para revisão humana. SE o banco não responder na partida, ENTÃO o servidor NÃO DEVE ligar e DEVE dizer como subir o banco.
 - VC-39 O servidor DEVE registrar uma linha JSON por pedido da API (método, caminho sem `?`, status, tempo e, se a pessoa cortou a conexão, `abortado`), por turno (sessão, número, se foi plano B e o tipo do motivo, se o follow-up foi verificado, tempo), no fim (motivo do fim, incompleta, perguntas, nota ou o tipo do motivo de "sem nota", número de bandeiras, se o feedback saiu, se a nota foi gravada, tempo) e por erro (onde, nome e código). O log NÃO DEVE conter a resposta do candidato, a saída bruta da IA, a chave, os motivos escritos pelo avaliador ou pelo orientador, nem a mensagem do erro. Cada valor DEVE ser texto de até 200 caracteres, número, sim/não ou vazio.
 - VC-40 `npm run entrevistas` DEVE listar as sessões do banco (mais recentes primeiro: id, vaga, data, perguntas, nota) e, com um id, mostrar cada pergunta (nova, aprofundamento verificado ou plano B) com a resposta, a nota por área e se o feedback saiu. Ele só lê e roda só no computador do dono.
+
+### Voz na tela (opcional, ADR 0009)
+- VC-41 A voz DEVE começar desligada e só ligar por um clique da pessoa. Com a voz desligada, negada ou sem suporte, a entrevista por texto DEVE funcionar igual.
+- VC-42 QUANDO chegar uma pergunta com a voz ligada, a tela DEVE lê-la em voz alta e, ao terminar, abrir o microfone. ENQUANTO lê, o microfone NÃO DEVE estar aberto. SE o navegador não avisar o fim da leitura, ENTÃO um tempo máximo DEVE abrir o microfone. A voz escolhida DEVE ser em pt-BR, nesta ordem: uma "Natural", a Daniel, a do Google, qualquer outra.
+- VC-43 O texto falado DEVE entrar só no campo de resposta, visível e editável, e ser enviado pelo mesmo caminho do texto digitado (VC-08, VC-15, VC-23 e VC-30 valem igual). Texto que chegar depois do envio DEVE ser descartado.
+- VC-44 QUANDO a pessoa ficar 3 s sem falar, com texto que pode ser enviado, a tela DEVE contar 3, 2, 1 e enviar. Falar cancela a contagem; digitar cancela e fecha o microfone. O botão "Terminei" envia na hora. Texto vazio ou acima de 4000 caracteres NÃO DEVE ser enviado sozinho. A tela DEVE lembrar de conferir os termos técnicos, que a escuta costuma errar.
+- VC-45 SE o microfone falhar (negado ou ausente), ENTÃO a tela DEVE mostrar um aviso curto, manter o texto e deixar digitar. SE a escuta encerrar sozinha ou a rede cair, ENTÃO a tela DEVE manter o que foi dito e voltar a ouvir, no máximo 5 vezes seguidas sem texto novo; depois disso, avisar. Depois de uma queda de rede, a resposta só PODE ser enviada sozinha se chegar fala nova (a pessoa pode ter falado sem ser ouvida).
+- VC-46 A tela DEVE avisar, antes de ligar a voz, que o navegador pode mandar o áudio para a empresa dele. O áudio NÃO DEVE ser gravado nem mandado para o nosso servidor. Só `web/src/voz/` usa a Web Speech API, e só `main.jsx` importa `voz/`.
 
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set

@@ -16,6 +16,7 @@ test("loja: o estado inicial é o combinado", () => {
     resultado: null,
     tema: "claro",
     consultas: 0,
+    voz: { ligada: false, fase: "parada", segundos: null, aviso: null, podeFalar: false, podeOuvir: false },
   });
 });
 
