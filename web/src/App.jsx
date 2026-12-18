@@ -17,7 +17,7 @@ import { ResultadoTela } from "./telas/resultado.tela.jsx";
  *   },
  *   voz: {
  *     ligar(): void, desligar(): void, ouvirAgora(): void, terminei(): void,
- *     digitar(texto: string): void, enviar(): void,
+ *     digitar(texto: string): void, segurar(): void, enviar(): void,
  *   },
  * }} props
  */
@@ -53,6 +53,7 @@ export function App({ loja, controlador, voz }) {
         aoEditar={(texto) => voz.digitar(texto)}
         aoEnviar={() => voz.enviar()}
         aoTrocarTema={aoTrocarTema}
+        aoSegurar={() => voz.segurar()}
         acoesDaVoz={acoesDaVoz}
       />
     );

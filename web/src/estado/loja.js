@@ -16,7 +16,7 @@
  *   consultas: number,
  *   voz: {
  *     ligada: boolean,
- *     fase: "parada" | "falando" | "ouvindo" | "contando" | "fechando",
+ *     fase: "parada" | "falando" | "abrindo" | "ouvindo" | "contando" | "fechando",
  *     segundos: number | null,
  *     aviso: string | null,
  *     podeFalar: boolean,

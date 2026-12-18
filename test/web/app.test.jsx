@@ -24,7 +24,7 @@ function montar(mudancas = {}) {
   };
   // A voz falsa repassa o que o controlador de voz de verdade repassaria com a voz parada.
   const voz = {
-    ligar: vi.fn(), desligar: vi.fn(), ouvirAgora: vi.fn(), terminei: vi.fn(),
+    ligar: vi.fn(), desligar: vi.fn(), ouvirAgora: vi.fn(), terminei: vi.fn(), segurar: vi.fn(),
     digitar: vi.fn((texto) => controlador.editar(texto)),
     enviar: vi.fn(() => controlador.enviar()),
   };
@@ -92,6 +92,8 @@ test("VC-41/44: os botões da voz e a digitação passam pelo controlador de voz
   act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1", rascunho: "oi", voz: { ...suporte, ligada: true, fase: "ouvindo" } }));
   fireEvent.click(screen.getByRole("button", { name: "Terminei" }));
   expect(voz.terminei).toHaveBeenCalledTimes(1);
+  fireEvent.pointerDown(screen.getByRole("textbox", { name: "Sua resposta" }));
+  expect(voz.segurar).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByRole("textbox", { name: "Sua resposta" }), { target: { value: "oi, tudo" } });
   expect(voz.digitar).toHaveBeenCalledWith("oi, tudo");
   fireEvent.click(screen.getByRole("button", { name: "Enviar" }));

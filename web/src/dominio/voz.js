@@ -4,15 +4,17 @@
 /** Quantas vezes seguidas a escuta pode reabrir sem ouvir nada novo. */
 export const TETO_DE_REINICIOS = 5;
 
-const SILENCIO_ATE_CONTAR = 3000;
+export const SILENCIO_ATE_CONTAR = 3000;
 const SILENCIO_ATE_ENVIAR = 6000;
 
 export const AVISO_PRIVACIDADE =
   "Com a voz ligada, o navegador pode mandar o áudio para a empresa dele (como Google ou Microsoft) para virar texto. Este site não guarda o áudio.";
-export const LEMBRETE_TERMOS = "Confira os termos técnicos. Se você digitar na caixa, o envio automático para.";
+export const LEMBRETE_TERMOS = "Confira os termos técnicos. Clicar na caixa para corrigir já segura o envio automático.";
 export const AVISO_PAROU_DE_OUVIR = "O microfone parou de ouvir. Clique em Falar para tentar de novo, ou continue digitando.";
 export const AVISO_NADA_OUVIDO = "Não ouvi nenhuma palavra. Clique em Falar para tentar de novo, ou continue digitando.";
 export const AVISO_TEXTO_LONGO = "A resposta passou do limite de caracteres. Corte um pouco antes de enviar.";
+export const AVISO_REDE_OSCILOU = "A conexão falhou por um instante. Confira o texto, repita o que faltou ou clique em Terminei.";
+export const AVISO_PAGINA_ESCONDIDA = "A voz parou porque esta página ficou escondida. Clique em Falar para continuar, ou responda digitando.";
 
 /**
  * O silêncio virou o quê? Só conta quando há uma resposta que pode ser enviada.

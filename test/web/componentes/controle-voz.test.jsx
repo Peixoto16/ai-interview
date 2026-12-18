@@ -38,6 +38,7 @@ test("VC-41: navegador que só lê avisa para digitar e não oferece o microfone
 test("VC-42/44: cada fase mostra o seu texto e o botão certo", () => {
   for (const [fase, texto, nome, acao] of [
     ["falando", "A entrevistadora está falando", "Responder agora", "aoFalar"],
+    ["abrindo", "Abrindo o microfone…", "Terminei", "aoTerminar"],
     ["ouvindo", "Ouvindo você", "Terminei", "aoTerminar"],
     ["contando", "Enviando em", "Terminei", "aoTerminar"],
     ["parada", null, "🎤 Falar", "aoFalar"],

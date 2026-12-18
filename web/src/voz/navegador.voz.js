@@ -11,7 +11,7 @@ const IDIOMA = "pt-BR";
  *   podeOuvir: boolean,
  *   falar(texto: string, aoTerminar: () => void): void,
  *   calar(): void,
- *   ouvir(acoes: { aoTexto(ditado: string): void, aoErro(codigo: string): void, aoFim(): void }): void,
+ *   ouvir(acoes: { aoAbrir(): void, aoTexto(ditado: string): void, aoErro(codigo: string): void, aoFim(): void }): void,
  *   parar(): void,
  *   cancelar(): void,
  * }} Voz
@@ -68,14 +68,15 @@ export function criarVoz(janela) {
     antiga?.abort();
   }
 
-  /** @param {{ aoTexto(ditado: string): void, aoErro(codigo: string): void, aoFim(): void }} acoes */
-  function ouvir({ aoTexto, aoErro, aoFim }) {
+  /** @param {{ aoAbrir(): void, aoTexto(ditado: string): void, aoErro(codigo: string): void, aoFim(): void }} acoes */
+  function ouvir({ aoAbrir, aoTexto, aoErro, aoFim }) {
     cancelar();
     const esta = new Reconhecimento();
     escuta = esta;
     esta.lang = IDIOMA;
     esta.continuous = true;
     esta.interimResults = true;
+    esta.onstart = () => void (escuta === esta && aoAbrir());
     esta.onresult = (/** @type {any} */ e) => {
       if (escuta !== esta) return;
       const pedacos = Array.from(e.results, (/** @type {any} */ r) => r[0].transcript.trim());

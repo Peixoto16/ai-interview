@@ -43,6 +43,8 @@ const voz = criarControladorDeVoz({
   agora: () => performance.now(),
 });
 voz.iniciar();
+voz.visibilidade(document.hidden);
+document.addEventListener("visibilitychange", () => voz.visibilidade(document.hidden));
 
 let temaSalvo = null;
 try {

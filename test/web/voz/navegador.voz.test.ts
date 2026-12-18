@@ -25,7 +25,7 @@ function janelaFalsa({ startLanca = false } = {}) {
 const resultado = (...textos: string[]) => ({ results: textos.map((t) => [{ transcript: t }]) });
 function ouvinte() {
   const log: string[] = [];
-  return { log, acoes: { aoTexto: (t: string) => log.push(`texto:${t}`), aoErro: (c: string) => log.push(`erro:${c}`), aoFim: () => log.push("fim") } };
+  return { log, acoes: { aoAbrir: () => log.push("abriu"), aoTexto: (t: string) => log.push(`texto:${t}`), aoErro: (c: string) => log.push(`erro:${c}`), aoFim: () => log.push("fim") } };
 }
 
 test("VC-41: sem suporte, não fala nem ouve, e nada quebra", () => {
@@ -44,11 +44,12 @@ test("VC-43: escuta em pt-BR, contínua e com texto provisório, e junta os peda
   criarVoz(j.janela).ouvir(o.acoes);
   const r = j.escutas[0];
   assert.deepEqual([r.lang, r.continuous, r.interimResults, r.chamadas], ["pt-BR", true, true, ["start"]]);
+  r.onstart();
   r.onresult(resultado("usei ", "Kafka"));
   r.onresult(resultado("usei", " Kafka", "e cache"));
   r.onerror({ error: "network" });
   r.onend();
-  assert.deepEqual(o.log, ["texto:usei Kafka", "texto:usei Kafka e cache", "erro:network", "fim"]);
+  assert.deepEqual(o.log, ["abriu", "texto:usei Kafka", "texto:usei Kafka e cache", "erro:network", "fim"]);
 });
 
 test("VC-43: parar ainda entrega as últimas palavras; cancelar não entrega mais nada", () => {
@@ -60,7 +61,7 @@ test("VC-43: parar ainda entrega as últimas palavras; cancelar não entrega mai
   const b = ouvinte();
   v.ouvir(b.acoes); v.cancelar();
   const r = j.escutas[1];
-  r.onresult(resultado("tarde")); r.onerror({ error: "aborted" }); r.onend();
+  r.onstart(); r.onresult(resultado("tarde")); r.onerror({ error: "aborted" }); r.onend();
   assert.deepEqual(b.log, []);
   assert.deepEqual(r.chamadas, ["start", "abort"]);
 });

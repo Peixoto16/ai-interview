@@ -4,12 +4,13 @@
 import { Aviso } from "./aviso.jsx";
 import { AVISO_PRIVACIDADE, LEMBRETE_TERMOS } from "../dominio/voz.js";
 
-/** @typedef {{ ligada: boolean, fase: "parada" | "falando" | "ouvindo" | "contando" | "fechando", segundos: number | null, aviso: string | null, podeFalar: boolean, podeOuvir: boolean }} Voz */
+/** @typedef {{ ligada: boolean, fase: "parada" | "falando" | "abrindo" | "ouvindo" | "contando" | "fechando", segundos: number | null, aviso: string | null, podeFalar: boolean, podeOuvir: boolean }} Voz */
 
 /** @param {{ voz: Voz, naEntrevista: boolean }} props */
 function Situacao({ voz, naEntrevista }) {
   if (!naEntrevista) return "Voz ligada. Escolha a vaga e a primeira pergunta será falada.";
   if (voz.fase === "falando") return "🔊 A entrevistadora está falando";
+  if (voz.fase === "abrindo") return "Abrindo o microfone…";
   if (voz.fase === "ouvindo") return "🎤 Ouvindo você";
   if (voz.fase === "fechando") return "Finalizando…";
   if (voz.fase === "contando") {
@@ -48,7 +49,7 @@ export function ControleVoz({ voz, naEntrevista, enviando, aoLigar, aoDesligar, 
     );
   }
 
-  const escutando = voz.fase === "ouvindo" || voz.fase === "contando";
+  const escutando = voz.fase === "abrindo" || voz.fase === "ouvindo" || voz.fase === "contando";
   return (
     <div className="voz voz--ligada">
       {voz.aviso && <Aviso texto={voz.aviso} />}

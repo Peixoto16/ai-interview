@@ -9,6 +9,7 @@ import { podeEnviar, contador, LIMITE_RESPOSTA } from "../dominio/resposta.js";
 
 /** @typedef {import("../estado/loja.js").Estado} Estado */
 
+const TECLAS_DE_ANDAR = /^(Arrow|Home|End|Page)/;
 const ID_DA_PERGUNTA = "pergunta-atual";
 
 /**
@@ -17,10 +18,11 @@ const ID_DA_PERGUNTA = "pergunta-atual";
  *   aoEditar: (texto: string) => void,
  *   aoEnviar: () => void,
  *   aoTrocarTema: () => void,
+ *   aoSegurar?: () => void,
  *   acoesDaVoz?: { aoLigar(): void, aoDesligar(): void, aoFalar(): void, aoTerminar(): void },
  * }} props
  */
-export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema, acoesDaVoz }) {
+export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema, aoSegurar, acoesDaVoz }) {
   const campo = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
 
   // Pergunta nova (ou fim do envio): o foco vai para o campo, com o cursor no fim do texto.
@@ -31,12 +33,18 @@ export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema, acoes
     campo.current.setSelectionRange(fim, fim);
   }, [estado.pergunta, estado.enviando]);
 
+  // Enquanto ouve, a caixa acompanha o fim do texto: a pessoa confere o que acabou de falar.
+  useEffect(() => {
+    const ouvindo = estado.voz.fase === "ouvindo" || estado.voz.fase === "contando";
+    if (ouvindo && campo.current) campo.current.scrollTop = campo.current.scrollHeight;
+  }, [estado.rascunho, estado.voz.fase]);
+
   /** @param {import("react").KeyboardEvent} e */
   function teclas(e) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       aoEnviar();
-    }
+    } else if (TECLAS_DE_ANDAR.test(e.key)) aoSegurar?.(); // está indo corrigir uma palavra
   }
 
   return (
@@ -59,6 +67,7 @@ export function EntrevistaTela({ estado, aoEditar, aoEnviar, aoTrocarTema, acoes
         value={estado.rascunho}
         onChange={(e) => aoEditar(e.target.value)}
         onKeyDown={teclas}
+        onPointerDown={aoSegurar}
       />
       <div className="acoes">
         <small>{`${contador(estado.rascunho)} · Ctrl+Enter envia`}</small>

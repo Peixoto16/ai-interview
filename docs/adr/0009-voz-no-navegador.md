@@ -41,3 +41,4 @@ São só duas leituras, de uma pessoa, num microfone. Serve para mostrar os prob
 - O navegador pode mandar o áudio para a empresa dele (como Google ou Microsoft). A tela precisa avisar antes de a pessoa ligar a voz.
 - A qualidade depende do navegador. Onde não houver escuta (o Firefox, por exemplo), a pessoa digita.
 - Se a qualidade não servir, o plano B é um serviço pago de voz, chamado pelo nosso servidor, com a chave só lá.
+- Ainda não testado: Edge com microfone, Chrome no celular (pode repetir palavras no modo contínuo) e leitor de tela (NVDA), que pode falar por cima da entrevistadora. Melhorias de teclado e leitor de tela ficam para depois.

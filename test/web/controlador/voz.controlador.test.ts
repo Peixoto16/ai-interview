@@ -6,9 +6,9 @@ import { criarControladorDeVoz } from "../../../web/src/controlador/voz.controla
 import { criarLoja, ESTADO_INICIAL } from "../../../web/src/estado/loja.js";
 import { tempoMaximoDaFala } from "../../../web/src/dominio/voz.js";
 
-type Ouvinte = { aoTexto(t: string): void; aoErro(c: string): void; aoFim(): void };
+type Ouvinte = { aoAbrir(): void; aoTexto(t: string): void; aoErro(c: string): void; aoFim(): void };
 
-function montar({ podeFalar = true, podeOuvir = true } = {}) {
+function montar({ podeFalar = true, podeOuvir = true, abreNaHora = true } = {}) {
   let tempo = 0;
   let timers: { em: number; fn: () => void }[] = [];
   const avancar = (ms: number) => {
@@ -17,11 +17,12 @@ function montar({ podeFalar = true, podeOuvir = true } = {}) {
       const prox = timers.filter((t) => t.em <= fim).sort((a, b) => a.em - b.em)[0];
       if (!prox) break;
       timers = timers.filter((t) => t !== prox);
-      tempo = prox.em;
+      tempo = Math.max(tempo, prox.em);
       prox.fn();
     }
-    tempo = fim;
+    tempo = Math.max(tempo, fim);
   };
+  const dormir = (ms: number) => { tempo += ms; }; // o relógio salta e nenhum cronômetro toca no meio
   const log: string[] = [];
   const falas: (() => void)[] = [];
   const escutas: Ouvinte[] = [];
@@ -30,7 +31,7 @@ function montar({ podeFalar = true, podeOuvir = true } = {}) {
     podeFalar, podeOuvir,
     falar(t: string, fim: () => void) { assert.equal(aberto, false, "falou com o microfone aberto"); log.push(`fala:${t}`); falas.push(fim); },
     calar() { log.push("calar"); },
-    ouvir(o: Ouvinte) { aberto = true; log.push("ouvir"); escutas.push(o); },
+    ouvir(o: Ouvinte) { aberto = true; log.push("ouvir"); escutas.push(o); if (abreNaHora) o.aoAbrir(); },
     parar() { log.push("parar"); },
     cancelar() { aberto = false; },
   };
@@ -43,11 +44,11 @@ function montar({ podeFalar = true, podeOuvir = true } = {}) {
   const ct = criarControladorDeVoz({ loja, voz, entrevista, agendar: (ms: number, fn: () => void) => void timers.push({ em: tempo + ms, fn }), agora: () => tempo });
   ct.iniciar();
   return {
-    ct, loja, log, falas, escutas, enviados, avancar,
+    ct, loja, log, falas, escutas, enviados, avancar, dormir,
     v: () => loja.ler().voz,
     ultima: () => escutas[escutas.length - 1],
     proxima: (pergunta: string) => loja.mudar({ pergunta, rascunho: "", enviando: false, erro: null }),
-    ouvindo() { ct.ligar(); falas[falas.length - 1](); },
+    ouvindo() { ct.ligar(); falas[falas.length - 1](); avancar(500); }, // passa a proteção do clique duplo
   };
 }
 const quantos = (log: string[], x: string) => log.filter((l) => l === x).length;
@@ -237,7 +238,9 @@ test("VC-45: rede que cai reabre o microfone e não envia sozinha até ouvir fal
   assert.equal(m.escutas.length, 2);
   assert.deepEqual(m.enviados, []);
   assert.equal(m.v().fase, "ouvindo");
+  assert.match(m.v().aviso!, /conexão falhou por um instante/); // explica por que não envia sozinha
   m.ultima().aoTexto("com cache");
+  assert.equal(m.v().aviso, null);
   m.avancar(7000);
   assert.deepEqual(m.enviados, ["diminuir a latência com cache"]);
 });
@@ -251,7 +254,7 @@ test("VC-45: 5 reaberturas sem ouvir nada; na 6a vez para e avisa; texto novo ze
     m.ultima().aoTexto("oi");
     for (let i = 0; i < 5; i++) cair();
     assert.equal(m.escutas.length, 10);
-    assert.equal(m.v().aviso, null);
+    assert.notEqual(m.v().fase, "parada");
     cair();
     assert.equal(m.escutas.length, 10);
     assert.equal(m.v().fase, "parada");
@@ -334,4 +337,130 @@ test("ouvirAgora: com a voz desligada, ou enviando, não abre o microfone", () =
   m.loja.mudar({ enviando: true });
   m.ct.ouvirAgora();
   assert.equal(m.escutas.length, 0);
+});
+
+test("VC-44: clicar na caixa para corrigir segura o envio e mantém o texto", () => {
+  const m = montar();
+  m.ouvindo();
+  m.ultima().aoTexto("usei cash");
+  m.avancar(3500);
+  m.ct.segurar();
+  m.avancar(60000);
+  assert.equal(m.v().fase, "parada");
+  assert.equal(m.loja.ler().rascunho, "usei cash");
+  assert.deepEqual(m.enviados, []);
+});
+
+test("VC-44: clicar na caixa durante a leitura, ou com a resposta já a caminho, não atrapalha", () => {
+  const m = montar();
+  m.ct.ligar();
+  m.ct.segurar();
+  assert.equal(m.v().fase, "falando");
+  m.falas[0](); m.avancar(500);
+  m.ultima().aoTexto("pronto");
+  m.ct.terminei(); m.ct.segurar(); m.ultima().aoFim();
+  assert.deepEqual(m.enviados, ["pronto"]);
+});
+
+test("VC-44: clique duplo em Falar não vira Terminei", () => {
+  const m = montar();
+  m.ouvindo();
+  m.ct.digitar("usei cache e");
+  m.ct.ouvirAgora();
+  m.avancar(499);
+  m.ct.terminei();
+  assert.equal(m.v().fase, "ouvindo");
+  m.avancar(1);
+  m.ct.terminei();
+  assert.equal(m.v().fase, "fechando");
+});
+
+test("VC-43: esconder a página para a voz e mantém o texto; pergunta nova não abre o microfone escondido", () => {
+  const m = montar();
+  m.ouvindo();
+  const o = m.ultima();
+  o.aoTexto("minha resposta");
+  m.ct.visibilidade(true);
+  o.aoTexto("minha resposta e a conversa da sala");
+  m.avancar(60000);
+  assert.equal(m.v().fase, "parada");
+  assert.match(m.v().aviso!, /escondida/);
+  assert.equal(m.loja.ler().rascunho, "minha resposta");
+  m.proxima("Q2");
+  assert.equal(m.log.includes("fala:Q2"), false);
+  assert.equal(m.v().fase, "parada");
+  m.ct.visibilidade(false);
+  m.ct.ouvirAgora();
+  assert.equal(m.v().fase, "ouvindo");
+  assert.deepEqual(m.enviados, []);
+});
+
+test("VC-43: esconder a página depois do Terminei não perde a resposta", () => {
+  const m = montar();
+  m.ouvindo();
+  m.ultima().aoTexto("pronto");
+  m.ct.terminei();
+  m.ct.visibilidade(true);
+  m.ultima().aoFim();
+  assert.deepEqual(m.enviados, ["pronto"]);
+});
+
+test("VC-44: se o computador dormir, recomeça a contagem em vez de enviar direto", () => {
+  for (const antes of [1000, 4000]) { // dormiu ouvindo, ou já contando
+    const m = montar();
+    m.ouvindo();
+    m.ultima().aoTexto("comecei a");
+    m.avancar(antes);
+    m.dormir(3600000);
+    m.avancar(250);
+    assert.deepEqual([m.v().fase, m.v().segundos], ["contando", 3]);
+    assert.deepEqual(m.enviados, []);
+  }
+});
+
+test("VC-42: só diz que está ouvindo quando o microfone abriu de verdade", () => {
+  const m = montar({ abreNaHora: false });
+  m.ouvindo();
+  m.avancar(5000);
+  assert.equal(m.v().fase, "abrindo");
+  m.ultima().aoAbrir();
+  assert.equal(m.v().fase, "ouvindo");
+  m.ct.desligar();
+  m.ultima().aoAbrir(); // atrasado
+  assert.equal(m.v().fase, "parada");
+});
+
+test("VC-44: passar de 4000 avisa na hora; digitar limpa o aviso quando já cabe", () => {
+  const m = montar();
+  m.ouvindo();
+  m.ultima().aoTexto("x".repeat(4001));
+  assert.match(m.v().aviso!, /limite/);
+  m.ct.terminei(); m.ultima().aoFim();
+  m.ct.digitar("x".repeat(4001));
+  assert.match(m.v().aviso!, /limite/);
+  m.ct.digitar("x".repeat(4000));
+  assert.equal(m.v().aviso, null);
+});
+
+test("VC-44: o resultado final igual ao provisório não zera o silêncio", () => {
+  const m = montar();
+  m.ouvindo();
+  m.ultima().aoTexto("usei cache");
+  m.avancar(2000);
+  m.ultima().aoTexto("usei cache");
+  m.avancar(1000);
+  assert.equal(m.v().segundos, 3);
+});
+
+test("VC-41: desligar, ou enviar, durante a leitura cala a voz", () => {
+  for (const acao of [(m: ReturnType<typeof montar>) => m.ct.desligar(), (m: ReturnType<typeof montar>) => { m.loja.mudar({ rascunho: "oi" }); m.ct.enviar(); }]) {
+    const m = montar();
+    m.ct.ligar();
+    const antes = quantos(m.log, "calar");
+    acao(m);
+    assert.ok(quantos(m.log, "calar") > antes);
+    assert.equal(m.v().fase, "parada");
+    m.falas[0]();
+    assert.equal(m.escutas.length, 0);
+  }
 });
