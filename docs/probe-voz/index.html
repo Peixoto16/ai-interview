@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<!-- Página de teste da voz (VC-41 em diante). Fica fora do site: serve só para medir
+     a qualidade da fala e da escuta de cada navegador. Não salva nem envia nada ao nosso servidor. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste de voz</title>
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #1d2430; background: #fff; }
+  section { border: 1px solid #cfd6e0; border-radius: 10px; padding: 4px 16px 16px; margin: 16px 0; }
+  button, select { font: inherit; padding: 8px 14px; margin: 4px 4px 4px 0; max-width: 100%; }
+  #texto { min-height: 3em; padding: 10px; background: #f1f4f8; border-radius: 8px; white-space: pre-wrap; }
+  #registro { font: 14px/1.5 ui-monospace, monospace; max-height: 300px; overflow: auto; padding: 10px; background: #f1f4f8; border-radius: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Teste de voz</h1>
+<p>O navegador pode mandar o áudio para a empresa dele (como Google ou Microsoft) para virar texto. Esta página não guarda nada.</p>
+
+<section>
+  <h2>1. A IA fala</h2>
+  <p id="pergunta">Conte de um sistema com Kafka e PostgreSQL que você construiu.</p>
+  <label>Voz: <select id="vozes"></select></label><br>
+  <button id="falar">🔊 Ler a pergunta</button>
+</section>
+
+<section>
+  <h2>2. Você responde</h2>
+  <p>Leia em voz alta: “Fiz o deploy de um serviço com Kafka e PostgreSQL, e usei cache para diminuir a latência.”</p>
+  <button id="ouvir">🎤 Ouvir</button>
+  <button id="parar" disabled>Parar</button>
+  <p id="situacao" role="status">Parado.</p>
+  <div id="texto"></div>
+</section>
+
+<section>
+  <h2>3. O que aconteceu</h2>
+  <p>Para medir o silêncio: clique em Ouvir, fale uma frase e fique calado até aparecer “end”.</p>
+  <button id="copiar">Copiar registro</button>
+  <button id="limpar">Limpar</button>
+  <div id="registro"></div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+let inicio = performance.now();
+let ultimoTexto = null; // momento da última palavra recebida
+let parouEm = null;     // momento do clique em Parar
+let falaAtual = null;   // sem esta referência, o Chrome pode perder o evento de fim
+
+function registrar(linha) {
+  const s = ((performance.now() - inicio) / 1000).toFixed(1);
+  $("registro").textContent += `${s.padStart(6)} s  ${linha}\n`;
+  $("registro").scrollTop = $("registro").scrollHeight;
+}
+const segundosDesde = (t) => ((performance.now() - t) / 1000).toFixed(1);
+
+registrar(navigator.userAgent);
+registrar(`fala: ${"speechSynthesis" in window ? "sim" : "não"} | escuta: ${Reconhecimento ? "sim" : "não"}`);
+
+// --- Boca ---
+let vozes = [];
+function listarVozes() {
+  vozes = speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
+  $("vozes").replaceChildren(...vozes.map((v, i) => new Option(`${v.name} (${v.lang})`, i)));
+  if (!vozes.length) return;
+  const br = vozes.filter((v) => /^pt[-_]br/i.test(v.lang));
+  const melhor = br.find((v) => /natural/i.test(v.name)) || br.find((v) => /google/i.test(v.name)) || br[0] || vozes[0];
+  $("vozes").value = vozes.indexOf(melhor);
+  registrar(`vozes em português: ${vozes.map((v) => v.name).join("; ")}`);
+}
+if ("speechSynthesis" in window) {
+  listarVozes();
+  speechSynthesis.addEventListener("voiceschanged", listarVozes);
+} else {
+  $("falar").disabled = true;
+}
+
+$("falar").onclick = () => {
+  speechSynthesis.cancel();
+  const fala = falaAtual = new SpeechSynthesisUtterance($("pergunta").textContent);
+  fala.lang = "pt-BR";
+  const voz = vozes[$("vozes").value];
+  if (voz) fala.voice = voz;
+  fala.onstart = () => registrar(`fala: start (${voz ? voz.name : "voz padrão"})`);
+  fala.onend = () => registrar("fala: end");
+  fala.onerror = (e) => registrar(`fala: error ${e.error}`);
+  speechSynthesis.speak(fala);
+};
+
+// --- Ouvido ---
+let escuta = null;
+function encerrou() {
+  escuta = null;
+  $("ouvir").disabled = false;
+  $("parar").disabled = true;
+  $("situacao").textContent = "Parado.";
+}
+if (!Reconhecimento) {
+  $("ouvir").disabled = true;
+  $("situacao").textContent = "Este navegador não transforma fala em texto.";
+}
+
+$("ouvir").onclick = () => {
+  escuta = new Reconhecimento();
+  escuta.lang = "pt-BR";
+  escuta.continuous = true;
+  escuta.interimResults = true;
+  ultimoTexto = parouEm = null;
+  $("texto").textContent = "";
+  escuta.onstart = () => { registrar("escuta: start"); $("situacao").textContent = "🎤 Ouvindo…"; };
+  escuta.onresult = (e) => {
+    ultimoTexto = performance.now();
+    const texto = Array.from(e.results, (r) => r[0].transcript).join("");
+    $("texto").textContent = texto;
+    const tipo = e.results[e.results.length - 1].isFinal ? "final" : "provisório";
+    const atraso = parouEm ? ` [${segundosDesde(parouEm)} s DEPOIS de Parar]` : "";
+    registrar(`escuta: result ${tipo}${atraso}: ${texto}`);
+  };
+  escuta.onerror = (e) => registrar(`escuta: error ${e.error}`);
+  escuta.onend = () => {
+    const silencio = ultimoTexto ? ` (${segundosDesde(ultimoTexto)} s após a última palavra)` : "";
+    registrar(`escuta: end ${parouEm ? "depois de Parar" : "SOZINHA"}${silencio}`);
+    encerrou();
+  };
+  $("ouvir").disabled = true;
+  $("parar").disabled = false;
+  $("situacao").textContent = "Abrindo o microfone…";
+  try {
+    escuta.start();
+  } catch (erro) {
+    registrar(`escuta: start falhou: ${erro.message}`);
+    encerrou();
+  }
+};
+$("parar").onclick = () => {
+  if (!escuta) return;
+  parouEm = performance.now();
+  registrar("clique em Parar");
+  escuta.stop();
+};
+
+// --- Registro ---
+$("limpar").onclick = () => { $("registro").textContent = ""; inicio = performance.now(); };
+$("copiar").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("registro").textContent);
+    $("copiar").textContent = "Copiado ✓";
+  } catch {
+    $("copiar").textContent = "Não deu: selecione e copie";
+  }
+};
+</script>
+</body>
+</html>

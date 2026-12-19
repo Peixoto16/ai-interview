@@ -42,7 +42,7 @@ test("estrutura: as pastas e arquivos combinados existem", () => {
   for (const p of ["index.html", "estilos/tokens.css", "estilos/base.css", "estilos/componentes.css", "estilos/telas.css", "src/main.jsx", "src/App.jsx"]) {
     assert.ok(TODOS.some((a) => a.caminho === p), p);
   }
-  for (const pasta of ["dominio", "api", "estado", "controlador", "telas", "componentes"]) {
+  for (const pasta of ["dominio", "api", "estado", "controlador", "telas", "componentes", "voz"]) {
     assert.ok(JS.some((a) => a.caminho.startsWith(`src/${pasta}/`)), pasta);
   }
   assert.ok(!existsSync(join(RAIZ, "src", "util", "dom.js")), "o dom.js da versão em JS puro saiu");
@@ -81,6 +81,18 @@ test("VC-31: endereço, histórico, tema salvo e tema do sistema só no main.jsx
   for (const a of JS) {
     const usa = /\b(location|history|localStorage|sessionStorage|matchMedia)\b/.test(semComentarios(a.texto));
     if (a.caminho !== "src/main.jsx") assert.equal(usa, false, a.caminho);
+  }
+});
+
+test("VC-46: só voz/ usa a Web Speech API, ninguém grava áudio, e só o main.jsx importa voz/", () => {
+  for (const a of JS) {
+    const codigo = semComentarios(a.texto);
+    if (!a.caminho.startsWith("src/voz/")) assert.doesNotMatch(codigo, /SpeechRecognition|speechSynthesis|SpeechSynthesisUtterance/, a.caminho);
+    assert.doesNotMatch(codigo, /getUserMedia|MediaRecorder|AudioContext/, a.caminho);
+    for (const i of importsDe(a.texto)) {
+      if (a.caminho.startsWith("src/voz/")) assert.match(i, /^\.\.\/dominio\//, `${a.caminho} → ${i}`);
+      else if (/(?:^|\/)voz\//.test(i)) assert.equal(a.caminho, "src/main.jsx", `${a.caminho} → ${i}`);
+    }
   }
 });
 

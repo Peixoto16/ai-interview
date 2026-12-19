@@ -1,5 +1,5 @@
 // MAIN: o ponto de entrada. Único lugar que mexe no navegador (endereço, histórico, tema salvo,
-// tema do sistema). Liga: cliente → api → loja → controlador, e entrega tudo ao <App/>.
+// tema do sistema, microfone e alto-falante). Liga: cliente → api → loja → controladores → <App/>.
 
 import { createRoot } from "react-dom/client";
 import "../estilos/tokens.css";
@@ -10,6 +10,8 @@ import { criarCliente } from "./api/cliente.js";
 import { criarApiDaEntrevista } from "./api/entrevista.api.js";
 import { criarLoja, ESTADO_INICIAL } from "./estado/loja.js";
 import { criarControlador } from "./controlador/entrevista.controlador.js";
+import { criarControladorDeVoz } from "./controlador/voz.controlador.js";
+import { criarVoz } from "./voz/navegador.voz.js";
 import { App } from "./App.jsx";
 
 const CHAVE_DO_TEMA = "tema";
@@ -33,6 +35,16 @@ const navegador = {
 
 const loja = criarLoja(ESTADO_INICIAL);
 const controlador = criarControlador({ api: criarApiDaEntrevista(criarCliente()), loja, navegador });
+const voz = criarControladorDeVoz({
+  loja,
+  voz: criarVoz(window),
+  entrevista: controlador,
+  agendar: navegador.agendar,
+  agora: () => performance.now(),
+});
+voz.iniciar();
+voz.visibilidade(document.hidden);
+document.addEventListener("visibilitychange", () => voz.visibilidade(document.hidden));
 
 let temaSalvo = null;
 try {
@@ -41,5 +53,5 @@ try {
   temaSalvo = null;
 }
 
-createRoot(/** @type {HTMLElement} */ (document.getElementById("app"))).render(<App loja={loja} controlador={controlador} />);
+createRoot(/** @type {HTMLElement} */ (document.getElementById("app"))).render(<App loja={loja} controlador={controlador} voz={voz} />);
 void controlador.iniciar(location.hash, temaSalvo, matchMedia("(prefers-color-scheme: dark)").matches);

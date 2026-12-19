@@ -57,6 +57,24 @@
   letter-spacing: .05em;
 }
 
+/* controle da voz */
+.voz {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.voz--ligada {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--cartao);
+  padding: 12px 14px;
+}
+.voz .aviso { flex-basis: 100%; margin: 0; }
+.voz__situacao { flex: 1 1 180px; font-weight: 600; }
+.voz__nota { flex-basis: 100%; color: var(--suave); }
+
 /* campo de resposta */
 .campo {
   width: 100%;

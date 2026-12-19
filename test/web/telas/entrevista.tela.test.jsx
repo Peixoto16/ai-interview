@@ -100,3 +100,26 @@ test("entrevista: nada muda (mesma pergunta, sem envio) → o foco não é rouba
   rerender(entrevista({ pergunta: "Q1", erro: "um aviso" }));
   expect(document.activeElement.tagName).toBe("BUTTON");
 });
+
+test("VC-44: clicar na caixa ou andar com as setas segura o envio; Ctrl+Enter e letras não", () => {
+  const aoSegurar = vi.fn();
+  render(<EntrevistaTela estado={estado({ tela: "entrevista", pergunta: "Q1", rascunho: "oi" })} aoEditar={nada} aoEnviar={nada} aoTrocarTema={nada} aoSegurar={aoSegurar} />);
+  fireEvent.pointerDown(campo());
+  expect(aoSegurar).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(campo(), { key: "ArrowLeft" });
+  expect(aoSegurar).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(campo(), { key: "a" });
+  fireEvent.keyDown(campo(), { key: "Enter", ctrlKey: true });
+  expect(aoSegurar).toHaveBeenCalledTimes(2);
+});
+
+test("VC-43: enquanto ouve, a caixa rola para o fim; digitando, não mexe", () => {
+  const com = (rascunho, fase) => entrevista({ pergunta: "Q1", rascunho, voz: { ...estado().voz, ligada: true, podeOuvir: true, fase } });
+  const { rerender } = render(com("a", "ouvindo"));
+  Object.defineProperty(campo(), "scrollHeight", { value: 500 });
+  rerender(com("a b", "ouvindo"));
+  expect(campo().scrollTop).toBe(500);
+  campo().scrollTop = 10;
+  rerender(com("a b c", "parada"));
+  expect(campo().scrollTop).toBe(10);
+});

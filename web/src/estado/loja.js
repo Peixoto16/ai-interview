@@ -14,6 +14,14 @@
  *   resultado: { nota: string, areas: { nome: string, nota: number }[] | null, revisaoHumana: boolean, feedback?: { nome: string, nota: number, bom: string, melhorar: string, citacao: string, dica: string }[] | null } | null,
  *   tema: "claro" | "escuro",
  *   consultas: number,
+ *   voz: {
+ *     ligada: boolean,
+ *     fase: "parada" | "falando" | "abrindo" | "ouvindo" | "contando" | "fechando",
+ *     segundos: number | null,
+ *     aviso: string | null,
+ *     podeFalar: boolean,
+ *     podeOuvir: boolean,
+ *   },
  * }} Estado
  */
 
@@ -39,6 +47,7 @@ export const ESTADO_INICIAL = congelar({
   resultado: null,
   tema: "claro",
   consultas: 0,
+  voz: { ligada: false, fase: "parada", segundos: null, aviso: null, podeFalar: false, podeOuvir: false },
 });
 
 /** @param {Estado} inicial */

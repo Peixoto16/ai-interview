@@ -22,8 +22,14 @@ function montar(mudancas = {}) {
     editar: vi.fn((texto) => loja.mudar({ rascunho: texto })),
     trocarTema: vi.fn(() => loja.mudar({ tema: loja.ler().tema === "claro" ? "escuro" : "claro" })),
   };
-  render(<App loja={loja} controlador={controlador} />);
-  return { loja, controlador };
+  // A voz falsa repassa o que o controlador de voz de verdade repassaria com a voz parada.
+  const voz = {
+    ligar: vi.fn(), desligar: vi.fn(), ouvirAgora: vi.fn(), terminei: vi.fn(), segurar: vi.fn(),
+    digitar: vi.fn((texto) => controlador.editar(texto)),
+    enviar: vi.fn(() => controlador.enviar()),
+  };
+  render(<App loja={loja} controlador={controlador} voz={voz} />);
+  return { loja, controlador, voz };
 }
 
 test("app: cada estado.tela mostra a tela certa", () => {
@@ -76,4 +82,25 @@ test("app: os botões chamam as ações do controlador", () => {
   act(() => loja.mudar({ tela: "resultado", resultado: RESULTADO }));
   fireEvent.click(screen.getByRole("button", { name: "Nova entrevista" }));
   expect(controlador.novaEntrevista).toHaveBeenCalledTimes(1);
+});
+
+test("VC-41/44: os botões da voz e a digitação passam pelo controlador de voz", () => {
+  const suporte = { ...ESTADO_INICIAL.voz, podeFalar: true, podeOuvir: true };
+  const { loja, voz } = montar({ tela: "vagas", voz: suporte });
+  fireEvent.click(screen.getByRole("button", { name: "Conversar por voz" }));
+  expect(voz.ligar).toHaveBeenCalledTimes(1);
+  act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1", rascunho: "oi", voz: { ...suporte, ligada: true, fase: "ouvindo" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Terminei" }));
+  expect(voz.terminei).toHaveBeenCalledTimes(1);
+  fireEvent.pointerDown(screen.getByRole("textbox", { name: "Sua resposta" }));
+  expect(voz.segurar).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole("textbox", { name: "Sua resposta" }), { target: { value: "oi, tudo" } });
+  expect(voz.digitar).toHaveBeenCalledWith("oi, tudo");
+  fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(voz.enviar).toHaveBeenCalledTimes(1);
+  act(() => loja.mudar({ voz: { ...suporte, ligada: true } }));
+  fireEvent.click(screen.getByRole("button", { name: "🎤 Falar" }));
+  expect(voz.ouvirAgora).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Desligar voz" }));
+  expect(voz.desligar).toHaveBeenCalledTimes(1);
 });
