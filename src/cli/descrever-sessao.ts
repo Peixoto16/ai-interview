@@ -47,6 +47,6 @@ export function descreverLista(l: ResumoSessao[]): string[] {
     (s) =>
       `${s.id}  ${s.vagaId}  ${data(s.atualizadaEm)}  ${s.perguntas} perguntas  ` +
       (s.encerrada ? `nota ${s.nota ?? "—"}` : "em andamento") +
-      (s.convite === null ? "" : `  convite: ${limpar(s.convite)}`),
+      (s.conta === null ? "  sem conta" : `  ${limpar(s.conta)}`),
   );
 }

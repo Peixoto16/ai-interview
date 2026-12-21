@@ -13,14 +13,13 @@ import { registroDa, comecarSessao } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import { DIMENSIONS } from "../src/harness/types.ts";
 import type { LlmCall } from "../src/llm/types.ts";
-import { vaga, resposta, claudeBom, orcamentoLivre } from "./apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre, contasLivres } from "./apoio.ts";
 
 // ---- models: o formato do que entra ----
 
-test("models: lerComecar aceita só {vagaId: texto}, com convite opcional", () => {
+test("models: lerComecar aceita só {vagaId: texto}", () => {
   assert.deepEqual(lerComecar('{"vagaId":"backend"}'), { ok: true, dado: { vagaId: "backend" } });
-  assert.deepEqual(lerComecar('{"vagaId":"backend","convite":"7K2P"}'), { ok: true, dado: { vagaId: "backend", convite: "7K2P" } });
-  for (const ruim of ["{x", "[]", "null", "", '{"vagaId":5}', "{}", '{"convite":"7K2P"}', '{"vagaId":"b","sessionId":"x"}']) {
+  for (const ruim of ["{x", "[]", "null", "", '{"vagaId":5}', "{}", '{"vagaId":"backend","contaId":2}', '{"vagaId":"b","sessionId":"x"}']) {
     assert.equal(lerComecar(ruim).ok, false, ruim);
   }
 });
@@ -53,27 +52,27 @@ test("models: se faltar a nota de alguma das 4 áreas, notas = null e vai para r
 // ---- service: o "como" da entrevista, sem HTTP ----
 
 function deps(extra: Partial<DepsDoServico> = {}): DepsDoServico {
-  return { store: storeNaMemoria(), vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", portaria: null, orcamento: orcamentoLivre, ...extra };
+  return { store: storeNaMemoria(), vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", contas: contasLivres, orcamento: orcamentoLivre, ...extra };
 }
 
 test("service: começar, responder e ver (sem nenhum status HTTP)", async () => {
   const sv = criarServicoDeEntrevista(deps());
-  const { sessionId, pergunta } = await sv.comecar("backend");
+  const { sessionId, pergunta } = await sv.comecar("backend", 1);
   assert.equal(pergunta, vaga.openingQuestion);
-  assert.deepEqual(await sv.ver(sessionId), { encerrada: false, pergunta });
-  const r = await sv.responder(sessionId, resposta(0));
+  assert.deepEqual(await sv.ver(sessionId, 1), { encerrada: false, pergunta });
+  const r = await sv.responder(sessionId, resposta(0), 1);
   assert.ok("pergunta" in r && typeof r.pergunta === "string");
 });
 
 test("service: cada problema vira um ERRO COM NOME (quem traduz para HTTP é o controller)", async () => {
   const sv = criarServicoDeEntrevista(deps({ store: storeNaMemoria({ limite: 1 }) }));
-  await assert.rejects(sv.comecar("inventada"), VagaDesconhecida);
-  const { sessionId } = await sv.comecar("backend");
-  await assert.rejects(sv.comecar("backend"), ServidorCheio);
-  await assert.rejects(sv.responder("00000000-0000-4000-8000-000000000000", "oi"), SessaoNaoEncontrada);
-  await assert.rejects(sv.ver("00000000-0000-4000-8000-000000000000"), SessaoNaoEncontrada);
-  for (let i = 0; i < 20 && !(await sv.ver(sessionId)).encerrada; i++) await sv.responder(sessionId, resposta(i));
-  await assert.rejects(sv.responder(sessionId, "mais"), EntrevistaEncerrada);
+  await assert.rejects(sv.comecar("inventada", 1), VagaDesconhecida);
+  const { sessionId } = await sv.comecar("backend", 1);
+  await assert.rejects(sv.comecar("backend", 1), ServidorCheio);
+  await assert.rejects(sv.responder("00000000-0000-4000-8000-000000000000", "oi", 1), SessaoNaoEncontrada);
+  await assert.rejects(sv.ver("00000000-0000-4000-8000-000000000000", 1), SessaoNaoEncontrada);
+  for (let i = 0; i < 20 && !(await sv.ver(sessionId, 1)).encerrada; i++) await sv.responder(sessionId, resposta(i), 1);
+  await assert.rejects(sv.responder(sessionId, "mais", 1), EntrevistaEncerrada);
 });
 
 test("service: listarVagas devolve só id, titulo e descricao (sem HTTP)", () => {
@@ -88,9 +87,9 @@ test("service: segunda resposta ao mesmo tempo → SessaoOcupada", async () => {
     return { saida: { nextQuestion: "Outra pergunta?", done: false }, modelo: "x" };
   };
   const sv = criarServicoDeEntrevista(deps({ call: lenta }));
-  const { sessionId } = await sv.comecar("backend");
-  const primeira = sv.responder(sessionId, "primeira");
-  await assert.rejects(sv.responder(sessionId, "segunda"), SessaoOcupada);
+  const { sessionId } = await sv.comecar("backend", 1);
+  const primeira = sv.responder(sessionId, "primeira", 1);
+  await assert.rejects(sv.responder(sessionId, "segunda", 1), SessaoOcupada);
   soltar();
   await primeira;
 });
@@ -104,13 +103,14 @@ const fonte = (arq: string) =>
     .join("\n");
 
 test("estrutura: o service NÃO conhece HTTP (sem status, sem Pedido/Resposta)", () => {
-  const sv = fonte("services/entrevista.service.ts");
-  assert.doesNotMatch(sv, /\bstatus\b|\b[45]\d\d\b|Pedido|Resposta\b|node:http/);
+  for (const s of ["entrevista", "conta"]) {
+    const sv = fonte(`services/${s}.service.ts`);
+    assert.doesNotMatch(sv, /\bstatus\b|\b[45]\d\d\b|Pedido|Resposta\b|node:http|[Cc]ookie/, s);
+  }
 });
 
 test("estrutura: o controller NÃO mexe no laço nem no store (só fala com o service)", () => {
-  const ct = fonte("controllers/sessoes.controller.ts");
-  assert.doesNotMatch(ct, /loop\/|store\/|harness\/|darPasso|applyTurn/);
+  for (const c of ["sessoes", "contas"]) assert.doesNotMatch(fonte(`controllers/${c}.controller.ts`), /loop\/|store\/|harness\/|darPasso|applyTurn/, c);
 });
 
 test("estrutura: o router só escolhe o controller (não chama service nem store)", () => {
@@ -200,16 +200,16 @@ test("VC-25/VC-36: ver() durante a avaliação nunca devolve o registro antigo c
       },
     }),
   );
-  const { sessionId } = await sv.comecar("backend");
+  const { sessionId } = await sv.comecar("backend", 1);
   let ultima: Promise<unknown> | undefined;
   for (let i = 0; i < 20 && !ultima; i++) {
-    const p = sv.responder(sessionId, resposta(i));
+    const p = sv.responder(sessionId, resposta(i), 1);
     if ((await Promise.race([p.then(() => "seguiu"), fim.then(() => "fim")])) === "fim") ultima = p;
   }
   assert.ok(ultima, "chegou na avaliação");
 
   atrasarLer = true;
-  const vendo = sv.ver(sessionId); // lê a linha de ANTES da nota (ainda avaliando)
+  const vendo = sv.ver(sessionId, 1); // lê a linha de ANTES da nota (ainda avaliando)
   soltarAvaliacao(); // a nota é salva e a trava é solta enquanto o ver espera o banco
   await ultima;
   abrirLer();

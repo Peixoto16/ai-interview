@@ -3,10 +3,10 @@
 
 /**
  * @typedef {{
- *   tela: "carregando" | "vagas" | "entrevista" | "avaliando" | "resultado",
+ *   tela: "carregando" | "conta" | "vagas" | "entrevista" | "avaliando" | "resultado",
  *   vagas: { id: string, titulo: string, descricao: string }[],
- *   exigeConvite: boolean,
- *   convite: string,
+ *   nomeDaConta: string | null,
+ *   modoDaConta: "entrar" | "criar",
  *   vagaTitulo: string | null,
  *   sessionId: string | null,
  *   pergunta: string | null,
@@ -40,8 +40,8 @@ function congelar(o) {
 export const ESTADO_INICIAL = congelar({
   tela: "carregando",
   vagas: [],
-  exigeConvite: true, // até o servidor dizer que não (VC-53)
-  convite: "", // só na memória da página: nunca no endereço nem salvo no navegador
+  nomeDaConta: null, // quem entrou; a senha nunca passa por aqui (VC-53)
+  modoDaConta: "entrar",
   vagaTitulo: null,
   sessionId: null,
   pergunta: null,

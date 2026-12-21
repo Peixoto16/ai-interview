@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { descreverSessao, descreverLista } from "../src/cli/descrever-sessao.ts";
 import { listarSessoes, lerSessao } from "../src/store/consulta.ts";
 import { storePostgres } from "../src/store/postgres.ts";
-import { convitesPostgres } from "../src/store/convites.ts";
+import { contasPostgres } from "../src/store/contas.ts";
 import { comecarSessao, darPasso, registroDa } from "../src/loop/passo.ts";
 import type { SessaoEmAndamento } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
@@ -61,12 +61,12 @@ test("VC-40: descreverSessao mostra a nota por área e se o feedback saiu", asyn
 
 test("VC-40: descreverLista mostra id, vaga, data, perguntas e nota (ou que está em andamento)", () => {
   const linhas = descreverLista([
-    { id: "id-1", vagaId: "backend", atualizadaEm: Date.UTC(2026, 11, 15, 13, 5), encerrada: true, perguntas: 9, nota: 72.5, convite: "Ana\u001b[2J" },
-    { id: "id-2", vagaId: "backend", atualizadaEm: Date.UTC(2026, 11, 14, 9, 0), encerrada: false, perguntas: 3, nota: null, convite: null },
+    { id: "id-1", vagaId: "backend", atualizadaEm: Date.UTC(2026, 11, 15, 13, 5), encerrada: true, perguntas: 9, nota: 72.5, conta: "Ana\u001b[2J (ana@x.com)" },
+    { id: "id-2", vagaId: "backend", atualizadaEm: Date.UTC(2026, 11, 14, 9, 0), encerrada: false, perguntas: 3, nota: null, conta: null },
   ]);
-  assert.match(linhas[0], /id-1.*backend.*2026-12-15 13:05.*9 perguntas.*nota 72\.5.*convite: Ana/);
+  assert.match(linhas[0], /id-1.*backend.*2026-12-15 13:05.*9 perguntas.*nota 72\.5.*Ana.*ana@x\.com/);
   assert.ok(!linhas[0].includes("\u001b"), "o nome também passa pela limpeza");
-  assert.doesNotMatch(linhas[1], /convite/);
+  assert.match(linhas[1], /sem conta/);
   assert.match(linhas[1], /id-2.*3 perguntas.*em andamento/);
   assert.deepEqual(descreverLista([]), ["Nenhuma entrevista guardada."]);
 });
@@ -79,15 +79,15 @@ test("VC-40 [postgres]: listarSessoes traz as mais recentes primeiro, e lerSessa
   const velha = await st.criar("backend", comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
   relogio += 60_000;
   const s = await entrevistaMista(2);
-  const convite = await convitesPostgres(pool).criar("Ana", 1);
-  const nova = await st.criar("dados", s, convite.id);
+  const conta = (await contasPostgres(pool).criar("Ana", "ana@x.com", "hash"))!;
+  const nova = await st.criar("dados", s, conta.id);
   await st.salvar(nova, s, registroDa(s));
   relogio += 48 * 60 * 60_000; // as duas venceram para a tela (VC-25)
   assert.equal(await st.ler(velha), undefined);
 
   const lista = await listarSessoes(pool);
-  assert.deepEqual(lista.map((l) => [l.id, l.vagaId, l.perguntas, l.encerrada, l.nota, l.convite]), [
-    [nova, "dados", 2, false, null, "Ana"], // VC-55
+  assert.deepEqual(lista.map((l) => [l.id, l.vagaId, l.perguntas, l.encerrada, l.nota, l.conta]), [
+    [nova, "dados", 2, false, null, "Ana (ana@x.com)"], // VC-55
     [velha, "backend", 0, false, null, null],
   ]);
   assert.deepEqual((await lerSessao(pool, velha))?.vagaId, "backend");

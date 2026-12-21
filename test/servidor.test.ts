@@ -82,3 +82,31 @@ test("VC-23: corpo dentro do limite contado em BYTES (acentos contam 2)", async 
     await s.fechar();
   }
 });
+
+test("VC-56: POST que o navegador marcou como vindo de outro site → 403, e a API nem é chamada", async () => {
+  let chamadas = 0;
+  const s = await subir(async () => (chamadas++, { status: 200, corpo: {} }));
+  try {
+    const mandar = (method: string, h: Record<string, string>) => fetch(s.url, { method, headers: h });
+    for (const v of ["cross-site", "same-site"]) assert.equal((await mandar("POST", { "sec-fetch-site": v })).status, 403, v);
+    assert.equal(chamadas, 0);
+    for (const v of ["same-origin", "none"]) assert.equal((await mandar("POST", { "sec-fetch-site": v })).status, 200, v);
+    assert.equal((await mandar("POST", {})).status, 200, "sem o cabeçalho (ex.: PowerShell) passa");
+    assert.equal((await mandar("GET", { "sec-fetch-site": "cross-site" })).status, 200, "abrir um link de fora pode");
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-56: o cookie do pedido chega na API, e o da resposta sai como Set-Cookie", async () => {
+  let recebido: Pedido | undefined;
+  const s = await subir(async (p) => ((recebido = p), { status: 200, corpo: { a: 1 }, cookie: "x=1; HttpOnly" }));
+  try {
+    const r = await fetch(s.url, { headers: { cookie: "x=0" } });
+    assert.equal(recebido?.cookie, "x=0");
+    assert.equal(r.headers.get("set-cookie"), "x=1; HttpOnly");
+    assert.deepEqual(await r.json(), { a: 1 }, "o cookie não vai no corpo");
+  } finally {
+    await s.fechar();
+  }
+});

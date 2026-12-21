@@ -16,7 +16,7 @@ const VAGAS = [
 
 test("vagas: lista as vagas e Começar chama aoComecar com o id", () => {
   const aoComecar = vi.fn();
-  const { container } = render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, exigeConvite: false })} aoComecar={aoComecar} aoTrocarTema={nada} />);
+  const { container } = render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS })} aoComecar={aoComecar} aoTrocarTema={nada} />);
   expect(screen.getByText("Engenharia Backend")).toBeTruthy();
   expect(container.querySelector("img")).toBeNull(); // VC-29: título hostil vira texto
   fireEvent.click(screen.getAllByRole("button", { name: "Começar" })[0]);
@@ -33,32 +33,32 @@ test("vagas: sem vagas e sem erro mostra o aviso de lista vazia; com erro mostra
 });
 
 test("vagas: Começar fica desligado enquanto começa", () => {
-  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, exigeConvite: false, enviando: true })} aoComecar={nada} aoTrocarTema={nada} />);
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, enviando: true })} aoComecar={nada} aoTrocarTema={nada} />);
   for (const b of screen.getAllByRole("button", { name: "Começar" })) expect(b.disabled).toBe(true);
 });
 
-test("VC-53: com convite exigido, o campo aparece e Começar só liga com algo escrito", () => {
-  const aoEditarConvite = vi.fn();
-  const tela = (mudancas) => <VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, exigeConvite: true, ...mudancas })} aoComecar={nada} aoEditarConvite={aoEditarConvite} aoTrocarTema={nada} />;
-  const { rerender } = render(tela({}));
-  const campo = screen.getByLabelText("Código do convite");
-  expect(campo.autocomplete).toBe("off");
-  for (const b of screen.getAllByRole("button", { name: "Começar" })) expect(b.disabled).toBe(true);
-  fireEvent.change(campo, { target: { value: "7k2p" } });
-  expect(aoEditarConvite).toHaveBeenCalledWith("7k2p");
-  rerender(tela({ convite: "7k2p", erro: "convite inválido" }));
-  expect(screen.getByLabelText("Código do convite").value).toBe("7k2p");
-  expect(screen.getByRole("alert").textContent).toBe("convite inválido");
-  for (const b of screen.getAllByRole("button", { name: "Começar" })) expect(b.disabled).toBe(false);
-});
-
-test("VC-53: sem exigir convite (ou sem nenhuma vaga), o campo não aparece", () => {
-  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, exigeConvite: false })} aoComecar={nada} aoTrocarTema={nada} />);
-  expect(screen.queryByLabelText("Código do convite")).toBeNull();
-  expect(screen.getAllByRole("button", { name: "Começar" })[0].disabled).toBe(false);
+test("VC-53: vagas: com uma entrevista em aberto, aparece o botão para voltar a ela", () => {
+  const aoContinuar = vi.fn();
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, sessionId: "x" })} aoComecar={nada} aoContinuar={aoContinuar} aoTrocarTema={nada} />);
+  fireEvent.click(screen.getByRole("button", { name: "Voltar para a minha entrevista" }));
+  expect(aoContinuar).toHaveBeenCalledTimes(1);
   cleanup();
-  render(<VagasTela estado={estado({ tela: "vagas", vagas: [], exigeConvite: true })} aoComecar={nada} aoTrocarTema={nada} />);
-  expect(screen.queryByLabelText("Código do convite")).toBeNull();
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS })} aoComecar={nada} aoContinuar={aoContinuar} aoTrocarTema={nada} />);
+  expect(screen.queryByRole("button", { name: "Voltar para a minha entrevista" })).toBeNull();
+});
+
+test("VC-53: vagas e resultado têm o botão Sair, e o nome vira texto; na tela da nota sendo calculada ele não aparece", () => {
+  const aoSair = vi.fn();
+  const { container } = render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, nomeDaConta: HOSTIL })} aoComecar={nada} aoTrocarTema={nada} aoSair={aoSair} />);
+  expect(container.querySelector("img")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+  expect(aoSair).toHaveBeenCalledTimes(1);
+  cleanup();
+  render(<ResultadoTela estado={estado({ tela: "resultado" })} aoNova={nada} aoTrocarTema={nada} aoSair={aoSair} />);
+  expect(screen.getByRole("button", { name: "Sair" })).toBeTruthy();
+  cleanup();
+  render(<AvaliandoTela estado={estado({ tela: "avaliando" })} aoTrocarTema={nada} />);
+  expect(screen.queryByRole("button", { name: "Sair" })).toBeNull();
 });
 
 test("avaliando: mostra 'Calculando a sua nota…' e o aviso quando há erro", () => {

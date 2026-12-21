@@ -1,7 +1,7 @@
-// OS TEXTOS DO CONTROLE (etapa A, VC-49/VC-54): convites e gastos em linhas para o terminal do dono.
+// OS TEXTOS DO CONTROLE (etapa A, VC-49/VC-54): contas e gastos em linhas para o terminal do dono.
 // Funções puras, como `descrever-sessao.ts`.
 
-import type { ConviteListado } from "../store/convites.ts";
+import type { ContaListada } from "../store/contas.ts";
 import type { DiaDeGasto } from "../store/gastos.ts";
 import { diaDe } from "../gasto/precos.ts";
 import { limpar } from "./descrever-sessao.ts";
@@ -9,15 +9,12 @@ import { limpar } from "./descrever-sessao.ts";
 const NUMERO = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 export const emDolar = (micro: number) => `US$ ${NUMERO.format(micro / 1_000_000)}`;
 
-export function descreverConvites(l: ConviteListado[]): string[] {
-  if (l.length === 0) return ['Nenhum convite ainda. Crie um com: npm.cmd run convites -- criar "Ana" 3'];
-  return l.map((c) => {
-    const situacao = c.cancelado ? "cancelado" : c.usadas >= c.limite ? "esgotado" : "valendo";
-    return `${c.id}  ${limpar(c.nome)}  usou ${c.usadas} de ${c.limite}  ${situacao}  ${diaDe(c.criadoEm)}`;
-  });
-}
-
 const quantas = (n: number) => `${n} ${n === 1 ? "entrevista" : "entrevistas"}`;
+
+export function descreverContas(l: ContaListada[]): string[] {
+  if (l.length === 0) return ["Nenhuma conta ainda. As pessoas criam a delas na tela."];
+  return l.map((c) => `${limpar(c.email)}  ${limpar(c.nome)}  ${quantas(c.entrevistas)}  desde ${diaDe(c.criadaEm)}`);
+}
 
 export function descreverGastos(dias: DiaDeGasto[], tetoMicro: number, hoje: string): string[] {
   const gastoHoje = dias.find((d) => d.dia === hoje)?.micro ?? 0;

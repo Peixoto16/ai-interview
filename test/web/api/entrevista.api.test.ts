@@ -20,13 +20,11 @@ test("VC-30: as 4 chamadas usam o caminho, o método e o corpo combinados", asyn
   const api = criarApiDaEntrevista(pedir);
   assert.deepEqual(await api.listarVagas(), { status: 200, corpo: { ok: true } });
   await api.comecar("backend");
-  await api.comecar("backend", "7K2P-X9QM-40RD");
   await api.responder(ID, "minha resposta");
   await api.ver(ID);
   assert.deepEqual(chamadas, [
     ["GET", "/vagas"],
-    ["POST", "/sessoes", { vagaId: "backend" }], // sem convite, a chave nem vai
-    ["POST", "/sessoes", { vagaId: "backend", convite: "7K2P-X9QM-40RD" }], // no corpo, nunca no caminho (VC-53)
+    ["POST", "/sessoes", { vagaId: "backend" }],
     ["POST", `/sessoes/${ID}/respostas`, { resposta: "minha resposta" }],
     ["GET", `/sessoes/${ID}`],
   ]);

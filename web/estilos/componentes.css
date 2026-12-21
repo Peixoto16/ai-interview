@@ -88,16 +88,13 @@
   resize: vertical;
 }
 
-/* código do convite (uma linha só) */
-.convite { display: block; margin: 0 0 16px; }
-.convite__rotulo { display: block; font-weight: 600; margin-bottom: 6px; }
-.convite__campo {
-  min-height: 0;
-  max-width: 260px;
-  resize: none;
-  font-family: var(--mono);
-  text-transform: uppercase;
-}
+/* entrar e criar conta */
+.conta { max-width: 380px; }
+.conta__campo { display: block; margin: 0 0 16px; }
+.conta__rotulo { display: block; font-weight: 600; margin-bottom: 6px; }
+.conta__entrada { min-height: 0; }
+.conta__dica { display: block; color: var(--suave); margin-top: 6px; }
+.conta__acoes { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
 
 /* aviso (erro, revisão humana) */
 .aviso {

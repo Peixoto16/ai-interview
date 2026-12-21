@@ -17,7 +17,7 @@ const pool = criarPool(process.env.DATABASE_URL, { max: 1 });
 const id = process.argv[2];
 let codigo = 0;
 try {
-  await prepararBanco(pool); // um banco de antes da etapa A ainda não tem os convites
+  await prepararBanco(pool); // um banco de antes da etapa A ainda não tem as contas
   if (id) {
     const g = await lerSessao(pool, id);
     if (g) console.log(descreverSessao(g).join("\n"));

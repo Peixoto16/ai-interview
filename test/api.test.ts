@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { criarApi } from "../src/api/app.ts";
 import type { DepsDaApi, Resposta } from "../src/api/app.ts";
 import { storeNaMemoria } from "../src/store/sessoes.ts";
-import { registroDa, acabou } from "../src/loop/passo.ts";
+import { registroDa, acabou, comecarSessao } from "../src/loop/passo.ts";
 import { anexarAvaliacao, runInterview } from "../src/loop/entrevista.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import { DIMENSIONS } from "../src/harness/types.ts";
 import type { LlmCall } from "../src/llm/types.ts";
 import type { Vaga } from "../src/policy/context.ts";
-import { vaga, resposta, claudeBom, orcamentoLivre, portariaFalsa } from "./apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre, contasComGente, COOKIE_DA_ANA, COOKIE_DA_BIA } from "./apoio.ts";
 
 const outra: Vaga = { ...vaga, titulo: "Dados", fallbackQuestion: "Como você valida um pipeline de dados?" };
 
@@ -23,14 +23,15 @@ function montar(extra: Partial<DepsDaApi> = {}) {
     call: claudeBom(),
     config: DEFAULT_CONFIG,
     model: "fake",
-    portaria: null,
+    contas: contasComGente(),
     orcamento: orcamentoLivre,
     aoErro: () => {}, // silencia o log de erro interno nos testes
     ...extra,
   };
   const api = criarApi(deps);
-  const pedir = (metodo: string, caminho: string, corpo: unknown = "") =>
-    api({ metodo, caminho, corpo: typeof corpo === "string" ? corpo : JSON.stringify(corpo) });
+  // Por padrão, quem pede é a Ana, que já entrou.
+  const pedir = (metodo: string, caminho: string, corpo: unknown = "", cookie: string = COOKIE_DA_ANA) =>
+    api({ metodo, caminho, corpo: typeof corpo === "string" ? corpo : JSON.stringify(corpo), cookie });
   return { api, pedir, store };
 }
 
@@ -366,114 +367,125 @@ test("VC-38: o banco cai ao começar e ao ver → 503", async () => {
   assert.deepEqual(r2.corpo, INDISPONIVEL);
 });
 
-// ---- etapa A (VC-47, VC-48, VC-50, VC-55): convite e teto do dia ----
+// ---- etapa A (VC-47, VC-50, VC-55, VC-58): a conta, a dona da entrevista, a vez do dia e o teto ----
 
-import { criarServidor } from "../src/api/servidor.ts";
-import { criarRegistrador } from "../src/log/registro.ts";
-import type { AddressInfo } from "node:net";
+const SEM_ENTRAR = { erro: "entre na sua conta para continuar" };
+const UUID_QUALQUER = "00000000-0000-4000-8000-000000000000";
 
-const CODIGO = "7K2P-X9QM-40RD";
-const abre = () => portariaFalsa({ ok: true, conviteId: 7 });
-const invalido = () => portariaFalsa({ ok: false, motivo: "invalido" });
-
-// Um store que conta quantas sessões foram criadas.
-function contando() {
-  const base = storeNaMemoria();
-  const st = { ...base, criadas: 0, criar: async (...a: Parameters<typeof base.criar>) => (st.criadas++, base.criar(...a)) };
-  return st;
+// As contas de sempre, anotando quem usou e quem recebeu a vez de volta.
+function contasAnotadas(extra: Partial<ReturnType<typeof contasComGente>> = {}) {
+  const base = contasComGente();
+  const usadas: unknown[][] = [];
+  const devolvidas: unknown[][] = [];
+  return {
+    ...base,
+    usadas,
+    devolvidas,
+    usarVez: async (...a: Parameters<typeof base.usarVez>) => (usadas.push(a), base.usarVez(...a)),
+    devolverVez: async (...a: Parameters<typeof base.devolverVez>) => (devolvidas.push(a), base.devolverVez(...a)),
+    ...extra,
+  };
 }
 
-test("VC-47/VC-55: com convite válido começa, e a sessão guarda qual convite foi", async () => {
-  const portaria = abre();
-  const { pedir, store } = montar({ portaria });
-  const r = await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
-  assert.equal(r.status, 201);
-  assert.deepEqual(portaria.usados, [CODIGO]);
-  assert.deepEqual(portaria.devolvidos, []);
-  assert.equal((await store.ler(r.corpo.sessionId as string))?.conviteId, 7);
-});
-
-test("VC-47: sem convite, vazio, torto ou inválido → 403 com a mesma frase, e nenhuma sessão é criada", async () => {
-  const store = contando();
-  const portaria = invalido();
-  const { pedir } = montar({ store, portaria });
-  for (const corpo of [{ vagaId: "backend" }, { vagaId: "backend", convite: "" }, { vagaId: "backend", convite: "  " }, { vagaId: "backend", convite: "x" }, { vagaId: "backend", convite: CODIGO }]) {
-    const r = await pedir("POST", "/sessoes", corpo);
-    assert.equal(r.status, 403, JSON.stringify(corpo));
-    assert.deepEqual(r.corpo, { erro: "convite inválido" });
+test("VC-47: sem entrar, começar, responder e ver → 401, e a IA nem é chamada; a lista de vagas é aberta", async () => {
+  const call = claudeBom();
+  const { pedir } = montar({ call });
+  const id = await comecar(pedir);
+  for (const [m, rota, corpo] of [["POST", "/sessoes", { vagaId: "backend" }], ["POST", `/sessoes/${id}/respostas`, { resposta: resposta(0) }], ["GET", `/sessoes/${id}`, ""]] as const) {
+    const r = await pedir(m, rota, corpo, "");
+    assert.deepEqual([r.status, r.corpo], [401, SEM_ENTRAR], rota);
   }
-  assert.equal(store.criadas, 0);
-  assert.deepEqual(portaria.usados, ["x", CODIGO], "vazio nem chega na portaria");
+  assert.equal(call.pedidos.length, 0);
+  assert.equal((await pedir("GET", "/vagas", "", "")).status, 200);
 });
 
-test("VC-47: convite que não é texto, comprido demais ou com outra chave junto → 400, sem gastar", async () => {
-  const portaria = abre();
-  const { pedir } = montar({ portaria });
-  for (const extra of [{ convite: 5 }, { convite: null }, { convite: "x".repeat(41) }, { convite: CODIGO, conviteId: 1 }]) {
-    const r = await pedir("POST", "/sessoes", { vagaId: "backend", ...extra });
-    assert.equal(r.status, 400, JSON.stringify(extra));
-    erroCurto(r);
+test("VC-55: a entrevista da Ana, para a Bia, é igual a uma que não existe, e nada muda nela", async () => {
+  const call = claudeBom();
+  const { pedir, store } = montar({ call });
+  const id = await comecar(pedir);
+  for (const [m, fim, corpo] of [["GET", "", ""], ["POST", "/respostas", { resposta: resposta(0) }]] as const) {
+    const daAna = await pedir(m, `/sessoes/${id}${fim}`, corpo, COOKIE_DA_BIA);
+    const nenhuma = await pedir(m, `/sessoes/${UUID_QUALQUER}${fim}`, corpo, COOKIE_DA_BIA);
+    assert.equal(daAna.status, 404);
+    assert.deepEqual(daAna, nenhuma);
   }
-  assert.deepEqual(portaria.usados, []);
+  assert.equal(call.pedidos.length, 0);
+  assert.equal((await store.ler(id))?.sessao.turns.length, 0);
+  assert.equal(await store.ocupada(id), false);
+  assert.equal((await pedir("GET", `/sessoes/${id}`)).status, 200, "a dona continua");
+  await ateOFim(pedir, id);
+  assert.equal((await pedir("GET", `/sessoes/${id}`, "", COOKIE_DA_BIA)).status, 404, "a nota também é só dela");
 });
 
-test("VC-48: convite esgotado → 403 com uma frase própria", async () => {
-  const { pedir } = montar({ portaria: portariaFalsa({ ok: false, motivo: "esgotado" }) });
-  const r = await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
-  assert.equal(r.status, 403);
-  assert.deepEqual(r.corpo, { erro: "este convite já foi usado em todas as entrevistas dele" });
+test("VC-55: durante a avaliação e depois do fim, a Bia também recebe 404 ao ver e ao responder", async () => {
+  const { pedir, store } = montar();
+  const id = await comecar(pedir);
+  await ateOFim(pedir, id);
+  const tentar = async () => {
+    assert.equal((await pedir("GET", `/sessoes/${id}`, "", COOKIE_DA_BIA)).status, 404);
+    assert.equal((await pedir("POST", `/sessoes/${id}/respostas`, { resposta: "oi" }, COOKIE_DA_BIA)).status, 404);
+  };
+  await tentar();
+  assert.equal(await store.ocupar(id), true); // ocupada e encerrada = avaliando
+  await tentar();
 });
 
-test("VC-47: vaga que não existe não gasta o convite", async () => {
-  const portaria = abre();
-  const r = await montar({ portaria }).pedir("POST", "/sessoes", { vagaId: "inventada", convite: CODIGO });
-  assert.equal(r.status, 400);
-  assert.deepEqual(portaria.usados, []);
+test("VC-55: entrevista de antes do login (sem conta) não aparece para ninguém", async () => {
+  const { pedir, store } = montar();
+  const id = await store.criar("backend", comecarSessao(vaga, DEFAULT_CONFIG, "fake"));
+  assert.equal((await pedir("GET", `/sessoes/${id}`)).status, 404);
+  assert.equal((await pedir("POST", `/sessoes/${id}/respostas`, { resposta: "oi" })).status, 404);
 });
 
-test("VC-47: com `portaria: null` (uso local) começa sem convite; esquecer a portaria ou o orçamento nem monta a API", async () => {
-  assert.equal((await montar({ portaria: null }).pedir("POST", "/sessoes", { vagaId: "backend" })).status, 201);
-  assert.throws(() => montar({ portaria: undefined }), /portaria/);
-  assert.throws(() => montar({ orcamento: undefined }), /orçamento/);
+test("VC-58: 3 entrevistas por conta por dia; a 4ª → 429, a outra conta não é afetada, e no dia seguinte recomeça", async () => {
+  let agora = Date.parse("2026-12-21T23:00:00-03:00");
+  const { pedir, store } = montar({ agora: () => agora });
+  const r = await Promise.all(Array.from({ length: 5 }, () => pedir("POST", "/sessoes", { vagaId: "backend" })));
+  assert.deepEqual(r.map((x) => x.status).sort(), [201, 201, 201, 429, 429]);
+  assert.deepEqual(r.find((x) => x.status === 429)!.corpo, { erro: "você já fez as 3 entrevistas de hoje, volte amanhã" });
+  assert.equal((await store.ler(r.find((x) => x.status === 201)!.corpo.sessionId as string))?.contaId, 1);
+  assert.equal((await pedir("POST", "/sessoes", { vagaId: "backend" }, COOKIE_DA_BIA)).status, 201);
+  agora = Date.parse("2026-12-22T00:01:00-03:00"); // o dia é o de São Paulo
+  assert.equal((await pedir("POST", "/sessoes", { vagaId: "backend" })).status, 201);
 });
 
-test("VC-50: no teto → 429 sem descontar o convite; quem está no meio responde até o fim", async () => {
-  const portaria = abre();
+test("VC-50/VC-58: vaga errada ou teto do dia não gastam a vez; quem está no meio responde até o fim", async () => {
+  const contas = contasAnotadas();
   let pode = true;
-  const { pedir } = montar({ portaria, orcamento: { ...orcamentoLivre, podeComecar: async () => pode } });
-  const id = (await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO })).corpo.sessionId as string;
+  const { pedir } = montar({ contas, orcamento: { ...orcamentoLivre, podeComecar: async () => pode } });
+  const id = await comecar(pedir);
+  assert.equal((await pedir("POST", "/sessoes", { vagaId: "inventada" })).status, 400);
   pode = false;
-  const r = await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
-  assert.equal(r.status, 429);
-  assert.deepEqual(r.corpo, { erro: "as entrevistas de hoje acabaram, volte amanhã" });
-  assert.equal(portaria.usados.length, 1);
+  const r = await pedir("POST", "/sessoes", { vagaId: "backend" });
+  assert.deepEqual([r.status, r.corpo], [429, { erro: "as entrevistas de hoje acabaram, volte amanhã" }]);
+  assert.equal(contas.usadas.length, 1);
+  assert.deepEqual(contas.devolvidas, []);
   assert.equal((await ateOFim(pedir, id)).at(-1)?.corpo.fim, true);
 });
 
-test("VC-48: convite gasto mas a sessão não nasceu (servidor cheio ou banco caiu) → 503 e o uso volta, uma vez", async () => {
-  const cheio = abre();
-  const { pedir } = montar({ portaria: cheio, store: storeNaMemoria({ limite: 0 }) });
-  const r = await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
+test("VC-58: a sessão não nasceu (servidor cheio ou banco caiu) → 503 e a vez volta, uma vez só, no mesmo dia", async () => {
+  const cheio = contasAnotadas();
+  const r = await montar({ contas: cheio, store: storeNaMemoria({ limite: 0 }) }).pedir("POST", "/sessoes", { vagaId: "backend" });
   assert.equal(r.status, 503);
   assert.match(r.corpo.erro as string, /cheio/);
-  assert.deepEqual(cheio.devolvidos, [7]);
+  assert.equal(cheio.devolvidas.length, 1);
+  assert.deepEqual(cheio.devolvidas[0], cheio.usadas[0].slice(0, 2));
 
-  const caiu = abre();
+  const caiu = contasAnotadas();
   const c = storeQueCai("criar");
   c.cair();
-  const r2 = await montar({ portaria: caiu, store: c.st }).pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
-  assert.equal(r2.status, 503);
-  assert.deepEqual(r2.corpo, INDISPONIVEL);
-  assert.deepEqual(caiu.devolvidos, [7]);
+  const r2 = await montar({ contas: caiu, store: c.st }).pedir("POST", "/sessoes", { vagaId: "backend" });
+  assert.deepEqual([r2.status, r2.corpo], [503, INDISPONIVEL]);
+  assert.equal(caiu.devolvidas.length, 1);
 });
 
-test("VC-48: se nem devolver der certo, o candidato recebe o erro original e o log avisa", async () => {
+test("VC-58: se nem devolver der certo, o candidato recebe o erro original e o log avisa", async () => {
   const eventos: Record<string, unknown>[] = [];
-  const portaria = { ...abre(), devolver: async () => { throw new BancoIndisponivel(); } };
-  const { pedir } = montar({ portaria, store: storeNaMemoria({ limite: 0 }), registrar: (e) => eventos.push(e) });
-  const r = await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
+  const contas = contasAnotadas({ devolverVez: async () => { throw new BancoIndisponivel(); } });
+  const { pedir } = montar({ contas, store: storeNaMemoria({ limite: 0 }), registrar: (e) => eventos.push(e) });
+  const r = await pedir("POST", "/sessoes", { vagaId: "backend" });
   assert.match(r.corpo.erro as string, /cheio/);
-  assert.deepEqual(eventos.map((e) => [e.evento, e.onde]), [["erro", "convite"]]);
+  assert.deepEqual(eventos.map((e) => [e.evento, e.onde]), [["erro", "vez-da-conta"]]);
 });
 
 test("VC-54: cada entrevista começada é contada uma vez; se a contagem falhar, a entrevista começa igual", async () => {
@@ -484,67 +496,34 @@ test("VC-54: cada entrevista começada é contada uma vez; se a contagem falhar,
   await pedir("POST", "/sessoes", { vagaId: "inventada" });
   assert.equal(n, 1);
   const eventos: Record<string, unknown>[] = [];
-  const ruim = montar({ registrar: (e) => eventos.push(e), orcamento: { ...orcamentoLivre, contarEntrevista: async () => { throw new BancoIndisponivel(); } } });
+  const contas = contasAnotadas();
+  const ruim = montar({ contas, registrar: (e) => eventos.push(e), orcamento: { ...orcamentoLivre, contarEntrevista: async () => { throw new BancoIndisponivel(); } } });
   await comecar(ruim.pedir);
   assert.deepEqual(eventos.map((e) => [e.evento, e.onde]), [["erro", "gasto"]]);
+  assert.deepEqual(contas.devolvidas, []);
 });
 
-test("VC-38: o banco cai ao conferir o teto ou o convite → 503 com frase curta", async () => {
+test("VC-38: o banco cai ao conferir a entrada, o teto ou a vez → 503 com frase curta", async () => {
   const cai = async () => { throw new BancoIndisponivel(new Error("senha=segredo")); };
-  for (const extra of [{ orcamento: { ...orcamentoLivre, podeComecar: cai } }, { portaria: { ...abre(), usar: cai } }]) {
-    const r = await montar(extra).pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO });
-    assert.equal(r.status, 503);
-    assert.deepEqual(r.corpo, INDISPONIVEL);
+  for (const extra of [{ orcamento: { ...orcamentoLivre, podeComecar: cai } }, { contas: contasAnotadas({ usarVez: cai }) }, { contas: contasAnotadas({ contaDaEntrada: cai }) }]) {
+    const r = await montar(extra).pedir("POST", "/sessoes", { vagaId: "backend" });
+    assert.deepEqual([r.status, r.corpo], [503, INDISPONIVEL]);
   }
 });
 
-test("VC-53: GET /vagas diz se o convite é exigido, e continua sem as perguntas", async () => {
-  for (const [portaria, exige] of [[abre(), true], [null, false]] as const) {
-    const r = await montar({ portaria }).pedir("GET", "/vagas");
-    assert.equal(r.corpo.exigeConvite, exige);
-    assert.deepEqual(Object.keys(r.corpo).sort(), ["exigeConvite", "vagas"]);
-  }
+test("VC-47: esquecer as contas ou o orçamento nem monta a API", () => {
+  assert.throws(() => montar({ contas: undefined }), /contas/);
+  assert.throws(() => montar({ orcamento: undefined }), /orçamento/);
 });
 
-test("VC-47/VC-55: pelo servidor de verdade, nem o código nem o convite aparecem no log ou em qualquer resposta", async () => {
-  const linhas: string[] = [];
-  const registrar = criarRegistrador((l) => linhas.push(l));
-  let resultado: Parameters<typeof portariaFalsa>[0] = { ok: true, conviteId: 7 };
-  const { api } = montar({ registrar, portaria: { usar: async () => resultado, devolver: async () => {} } });
-  const srv = criarServidor(api, { registrar });
-  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
-  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
-  const saiu: string[] = [];
-  const mandar = async (caminho: string, corpo?: object) => {
-    const r = await fetch(base + caminho, corpo ? { method: "POST", body: JSON.stringify(corpo) } : {});
-    const texto = await r.text();
-    saiu.push(texto);
-    return JSON.parse(texto);
-  };
-  try {
-    const { sessionId } = await mandar("/sessoes", { vagaId: "backend", convite: CODIGO });
-    assert.ok(sessionId, "começou de verdade");
-    await mandar(`/sessoes/${sessionId}`);
-    await mandar(`/sessoes/${sessionId}/respostas`, { resposta: resposta(0) });
-    resultado = { ok: false, motivo: "invalido" };
-    await mandar("/sessoes", { vagaId: "backend", convite: CODIGO });
-    resultado = { ok: false, motivo: "esgotado" };
-    await mandar("/sessoes", { vagaId: "backend", convite: CODIGO });
-  } finally {
-    await new Promise<void>((r) => srv.close(() => r()));
-  }
-  assert.ok(linhas.length >= 5);
-  for (const texto of [...linhas, ...saiu]) {
-    assert.ok(!texto.includes(CODIGO) && !texto.includes("7K2PX9QM40RD"), texto);
-    assert.ok(!texto.includes("conviteId"), texto);
-  }
-});
-
-test("VC-55: a IA não recebe nada do convite", async () => {
+test("VC-55: nome, e-mail e número da conta não vão para a IA nem para o registro da entrevista", async () => {
   const call = claudeBom();
-  const { pedir } = montar({ portaria: abre(), call });
-  const id = (await pedir("POST", "/sessoes", { vagaId: "backend", convite: CODIGO })).corpo.sessionId as string;
-  await pedir("POST", `/sessoes/${id}/respostas`, { resposta: resposta(0) });
-  assert.equal(call.pedidos.length, 1);
-  assert.doesNotMatch(JSON.stringify(call.pedidos), /convite|7K2P/i);
+  const { pedir, store } = montar({ call });
+  const id = await comecar(pedir);
+  await ateOFim(pedir, id);
+  const g = await store.ler(id);
+  for (const texto of [JSON.stringify(call.pedidos), JSON.stringify(g?.registro), JSON.stringify(g?.sessao)]) {
+    assert.doesNotMatch(texto, /Ana Prado|ana@exemplo|contaId/);
+  }
+  assert.ok(call.pedidos.length > 0);
 });

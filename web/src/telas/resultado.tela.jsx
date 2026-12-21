@@ -42,12 +42,12 @@ function CartaoFeedback({ f }) {
   );
 }
 
-/** @param {{ estado: Estado, aoNova: () => void, aoTrocarTema: () => void }} props */
-export function ResultadoTela({ estado, aoNova, aoTrocarTema }) {
+/** @param {{ estado: Estado, aoNova: () => void, aoTrocarTema: () => void, aoSair?: () => void }} props */
+export function ResultadoTela({ estado, aoNova, aoTrocarTema, aoSair }) {
   const r = estado.resultado;
   return (
     <main className="pagina">
-      <Cabecalho titulo={estado.vagaTitulo ?? "AI Interview"} subtitulo="resultado" tema={estado.tema} aoTrocarTema={aoTrocarTema} />
+      <Cabecalho titulo={estado.vagaTitulo ?? "AI Interview"} subtitulo="resultado" tema={estado.tema} aoTrocarTema={aoTrocarTema} aoSair={aoSair} />
       {estado.erro && <Aviso texto={estado.erro} />}
       <p className="sub">Nota final</p>
       <div className="nota">{r ? r.nota : "sem nota"}</div>

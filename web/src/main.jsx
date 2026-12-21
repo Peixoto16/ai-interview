@@ -8,8 +8,10 @@ import "../estilos/componentes.css";
 import "../estilos/telas.css";
 import { criarCliente } from "./api/cliente.js";
 import { criarApiDaEntrevista } from "./api/entrevista.api.js";
+import { criarApiDaConta } from "./api/conta.api.js";
 import { criarLoja, ESTADO_INICIAL } from "./estado/loja.js";
 import { criarControlador } from "./controlador/entrevista.controlador.js";
+import { criarControladorDaConta } from "./controlador/conta.controlador.js";
 import { criarControladorDeVoz } from "./controlador/voz.controlador.js";
 import { criarVoz } from "./voz/navegador.voz.js";
 import { App } from "./App.jsx";
@@ -34,7 +36,10 @@ const navegador = {
 };
 
 const loja = criarLoja(ESTADO_INICIAL);
-const controlador = criarControlador({ api: criarApiDaEntrevista(criarCliente()), loja, navegador });
+const cliente = criarCliente();
+const apiDaConta = criarApiDaConta(cliente);
+const controlador = criarControlador({ api: { ...criarApiDaEntrevista(cliente), quemE: apiDaConta.quemE }, loja, navegador });
+const conta = criarControladorDaConta({ api: apiDaConta, loja, navegador, continuar: controlador.continuar });
 const voz = criarControladorDeVoz({
   loja,
   voz: criarVoz(window),
@@ -53,5 +58,5 @@ try {
   temaSalvo = null;
 }
 
-createRoot(/** @type {HTMLElement} */ (document.getElementById("app"))).render(<App loja={loja} controlador={controlador} voz={voz} />);
+createRoot(/** @type {HTMLElement} */ (document.getElementById("app"))).render(<App loja={loja} controlador={controlador} conta={conta} voz={voz} />);
 void controlador.iniciar(location.hash, temaSalvo, matchMedia("(prefers-color-scheme: dark)").matches);

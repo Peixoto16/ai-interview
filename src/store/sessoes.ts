@@ -22,11 +22,11 @@ export interface SessaoGuardada {
   readonly vagaId: string;
   readonly sessao: SessaoEmAndamento;
   readonly registro: SessaoGravada;
-  readonly conviteId?: number; // qual convite começou (VC-55); ausente = começou sem convite
+  readonly contaId?: number; // de quem é (VC-55); ausente = começou antes do login
 }
 
 export interface SessionStore {
-  criar(vagaId: string, sessao: SessaoEmAndamento, conviteId?: number): Promise<string>; // devolve o id; rejeita com LotadoError acima do limite
+  criar(vagaId: string, sessao: SessaoEmAndamento, contaId?: number): Promise<string>; // devolve o id; rejeita com LotadoError acima do limite
   ler(id: string): Promise<SessaoGuardada | undefined>;
   salvar(id: string, sessao: SessaoEmAndamento, registro: SessaoGravada): Promise<void>;
   ocupar(id: string): Promise<boolean>; // false se não existe ou já está ocupada (VC-24)
@@ -99,12 +99,12 @@ export function storeNaMemoria(
   }
 
   return {
-    async criar(vagaId, sessao, conviteId) {
+    async criar(vagaId, sessao, contaId) {
       for (const [id, g] of sessoes) if (venceu(id, g)) tirar(id); // abre espaço antes de conferir o teto
       if (sessoes.size >= limite) throw new LotadoError();
       const id = gerarId();
       if (sessoes.has(id)) throw new Error(`id repetido: ${id}`); // nunca sobrescreve outra sessão
-      sessoes.set(id, congelarCopia({ id, vagaId, sessao, registro: registroDa(sessao), ...(conviteId === undefined ? {} : { conviteId }) })); // antes da 1a resposta: sem turnos, sem nota
+      sessoes.set(id, congelarCopia({ id, vagaId, sessao, registro: registroDa(sessao), ...(contaId === undefined ? {} : { contaId }) })); // antes da 1a resposta: sem turnos, sem nota
       ultimoUso.set(id, agora());
       return id;
     },

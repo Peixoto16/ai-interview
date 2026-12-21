@@ -15,8 +15,8 @@ function conferirId(id) {
 export function criarApiDaEntrevista(pedir) {
   return {
     listarVagas: () => pedir("GET", "/vagas"),
-    /** O convite vai no corpo, nunca no caminho (VC-53). @param {string} vagaId @param {string} [convite] */
-    comecar: (vagaId, convite) => pedir("POST", "/sessoes", convite === undefined ? { vagaId } : { vagaId, convite }),
+    /** @param {string} vagaId */
+    comecar: (vagaId) => pedir("POST", "/sessoes", { vagaId }),
     /** @param {string} sessionId @param {string} resposta */
     responder: async (sessionId, resposta) => pedir("POST", `/sessoes/${conferirId(sessionId)}/respostas`, { resposta }),
     /** @param {string} sessionId */

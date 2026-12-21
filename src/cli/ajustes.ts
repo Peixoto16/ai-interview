@@ -1,6 +1,8 @@
 // AS CONFIGURAÇÕES DO DONO (etapa A): lê o que está no .env e o que foi digitado no comando.
 // Funções puras. A regra é falhar fechado: valor estranho é erro com explicação, nunca "sem limite".
 
+import { conferirEmail } from "../conta/regras.ts";
+
 const PADRAO_USD = "1";
 const MAXIMO_USD = 100; // um zero a mais por engano não vira uma conta de mil dólares
 
@@ -15,38 +17,13 @@ export function lerTetoMicro(texto: string | undefined): number {
   return micro;
 }
 
-// VC-47: só uma escolha escrita por extenso dispensa o convite.
-export function exigeConvite(env: { SEM_CONVITE?: string; DATABASE_URL?: string }): boolean {
-  if (env.SEM_CONVITE === "sim") return false;
-  if (env.SEM_CONVITE) throw new Error("SEM_CONVITE só aceita o valor sim. Para exigir convite, apague a linha.");
-  if (!env.DATABASE_URL) {
-    throw new Error(
-      "Os convites ficam no banco, e falta a DATABASE_URL no .env (veja o .env.example e suba com: docker compose up -d).\n" +
-        "Para usar só no seu computador, sem banco e sem convite, ligue com SEM_CONVITE=sim.",
-    );
-  }
-  return true;
-}
+export type ComandoDeContas = { acao: "listar" } | { acao: "nova-senha" | "apagar"; email: string } | { acao: "ajuda" };
 
-export type ComandoDeConvites =
-  | { acao: "listar" }
-  | { acao: "criar"; nome: string; limite: number }
-  | { acao: "cancelar"; id: number }
-  | { acao: "ajuda" };
-
-const inteiro = (t: string, maximo: number) => (/^\d{1,10}$/.test(t) && Number(t) >= 1 && Number(t) <= maximo ? Number(t) : null);
-const MAIOR_ID = 2_147_483_647; // o maior número que a coluna do banco aceita
-
-export function interpretarConvites(args: string[]): ComandoDeConvites {
-  const [acao, ...resto] = args;
+// VC-49: na dúvida, ajuda. O apagar não tem volta, então só vale com um e-mail escrito por inteiro.
+export function interpretarContas(args: string[]): ComandoDeContas {
+  const [acao, email, ...sobra] = args;
   if (acao === undefined) return { acao: "listar" };
-  if (acao === "criar" && resto.length === 2) {
-    const limite = inteiro(resto[1], 9999); // a faixa certa (1 a 50) é conferida ao criar, com a explicação
-    if (limite !== null) return { acao: "criar", nome: resto[0], limite };
-  }
-  if (acao === "cancelar" && resto.length === 1) {
-    const id = inteiro(resto[0], MAIOR_ID);
-    if (id !== null) return { acao: "cancelar", id };
-  }
+  const e = conferirEmail(email);
+  if ((acao === "nova-senha" || acao === "apagar") && e.ok && sobra.length === 0) return { acao, email: e.valor };
   return { acao: "ajuda" };
 }

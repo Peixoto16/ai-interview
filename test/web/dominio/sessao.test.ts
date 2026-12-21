@@ -43,14 +43,10 @@ test("VC-30: lerComecou recusa sessionId que não é UUID", () => {
 
 test("VC-30: lerVagas confere cada vaga e recusa item torto", () => {
   const ok = { vagas: [{ id: "backend", titulo: "Backend", descricao: "APIs" }] };
-  assert.deepEqual(lerVagas(ok), { vagas: ok.vagas, exigeConvite: true });
-  assert.deepEqual(lerVagas({ vagas: [] }).vagas, []);
+  assert.deepEqual(lerVagas(ok), ok.vagas);
+  assert.deepEqual(lerVagas({ vagas: [] }), []);
   for (const ruim of [{ vagas: [{ id: "x", descricao: "d" }] }, { vagas: [{ id: 1, titulo: "t", descricao: "d" }] }, { vagas: "x" }, {}, null]) {
     assert.throws(() => lerVagas(ruim), Error, JSON.stringify(ruim));
   }
 });
 
-test("VC-53: só um `false` escrito pelo servidor dispensa o convite", () => {
-  assert.equal(lerVagas({ vagas: [], exigeConvite: false }).exigeConvite, false);
-  for (const v of [true, undefined, null, 0, "", "false"]) assert.equal(lerVagas({ vagas: [], exigeConvite: v }).exigeConvite, true, String(v));
-});
