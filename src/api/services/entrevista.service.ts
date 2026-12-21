@@ -1,7 +1,8 @@
 // SERVICE: o "chefe de cozinha". Organiza o trabalho de cada pedido da entrevista:
-//   começar → cria a sessão no store com a 1a pergunta da vaga;
+//   começar → confere o teto do dia e a vez da conta (etapa A) e cria a sessão com a 1a pergunta da vaga;
 //   responder → trava a sessão, dá UM passo do laço (o mesmo do terminal), salva, avalia no fim, solta;
 //   ver → devolve a pergunta da vez ou o resultado visível.
+// Responder e ver só valem para a conta que começou a entrevista (VC-55).
 //
 // Ele NÃO conhece HTTP: não sabe o que é status, corpo JSON ou rota. Quando algo dá errado, lança
 // um erro com nome (models/erros.ts) e o controller traduz. E ele também não decide a entrevista:
@@ -16,11 +17,21 @@ import type { SessaoGravada } from "../../loop/entrevista.ts";
 import { LotadoError, BancoIndisponivel } from "../../store/sessoes.ts";
 import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
-import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida, ServicoIndisponivel } from "../models/erros.ts";
+import type { SessaoGuardada } from "../../store/sessoes.ts";
+import type { Contas } from "../../store/contas.ts";
+import { diaDe } from "../../gasto/precos.ts";
+import type { Orcamento } from "../../gasto/orcamento.ts";
+import {
+  SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida,
+  LimiteDoDia, LimiteDaConta,
+} from "../models/erros.ts";
+import { protegerDoBanco } from "./banco.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
 import { semRegistro, eventoDeErro } from "../../log/registro.ts";
 import type { Registrar } from "../../log/registro.ts";
 import type { ComecouDto, PassoDto, SituacaoDto, VagaVisivel } from "../models/respostas.ts";
+
+export const ENTREVISTAS_POR_CONTA = 3; // por dia (VC-58); a frase do LimiteDaConta repete o número
 
 export interface DepsDoServico {
   store: SessionStore;
@@ -28,6 +39,9 @@ export interface DepsDoServico {
   call: LlmCall;
   config: InterviewConfig;
   model: string;
+  // Etapa A. As duas são OBRIGATÓRIAS, sem padrão: esquecer uma delas abriria a porta sem ninguém notar.
+  contas: Pick<Contas, "usarVez" | "devolverVez">;
+  orcamento: Pick<Orcamento, "podeComecar" | "contarEntrevista">;
   timeoutMs?: number;
   // O que fazer quando a entrevista acaba (a avaliação). Padrão: sem nota.
   aoEncerrar?: (s: SessaoEmAndamento, id: string) => Promise<SessaoGravada>;
@@ -37,31 +51,26 @@ export interface DepsDoServico {
   esperasSalvarMs?: readonly number[];
   // Relógio para o prazo de insistir (padrão: performance.now). Os testes trocam para não esperar.
   agoraMs?: () => number;
+  // A hora de verdade, para saber que dia é (padrão: Date.now).
+  agora?: () => number;
 }
 
 export interface ServicoDeEntrevista {
   listarVagas(): VagaVisivel[];
-  comecar(vagaId: string): Promise<ComecouDto>;
-  responder(id: string, resposta: string): Promise<PassoDto>;
-  ver(id: string): Promise<SituacaoDto>;
+  comecar(vagaId: string, contaId: number): Promise<ComecouDto>;
+  responder(id: string, resposta: string, contaId: number): Promise<PassoDto>;
+  ver(id: string, contaId: number): Promise<SituacaoDto>;
 }
 
 export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevista {
-  const { store } = deps;
+  const { store, contas, orcamento } = deps;
+  if (!contas) throw new Error("faltam as contas");
+  if (!orcamento) throw new Error("falta o orçamento");
   const aoEncerrar = deps.aoEncerrar ?? (async (s: SessaoEmAndamento) => registroDa(s));
   const registrar = deps.registrar ?? semRegistro;
+  const agora = deps.agora ?? Date.now;
 
-  // VC-38: o banco caiu → erro com nome (503 no controller); o detalhe fica no `cause`, nunca vai ao candidato.
-  // VC-39: antes, uma linha de erro no log (só nome e código), para o dono saber que foi o banco.
-  async function semBancoCaido<T>(fazer: () => Promise<T>): Promise<T> {
-    try {
-      return await fazer();
-    } catch (e) {
-      if (!(e instanceof BancoIndisponivel)) throw e;
-      registrar(eventoDeErro("banco", e));
-      throw new ServicoIndisponivel();
-    }
-  }
+  const semBancoCaido = protegerDoBanco(registrar);
 
   // VC-39: o que aconteceu neste turno, só em categorias e números (nunca a pergunta nem a resposta).
   function registrarTurno(id: string, antes: SessaoEmAndamento, depois: SessaoEmAndamento, ms: number) {
@@ -133,6 +142,24 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
     }
   }
 
+  // Etapa A: um acerto de contas que falha (contar, devolver) vira uma linha no log, nunca um erro para o
+  // candidato: o que ele pediu já deu certo, ou já tem o erro que importa.
+  async function semAtrapalhar(onde: string, fazer: () => Promise<void>): Promise<void> {
+    try {
+      await fazer();
+    } catch (e) {
+      registrar(eventoDeErro(onde, e));
+    }
+  }
+
+  // VC-55: a entrevista de outra conta (ou de antes do login, sem conta) responde igual a uma que não existe:
+  // quem recebeu um link não descobre nem que ela existe.
+  async function lerDaConta(id: string, contaId: number): Promise<SessaoGuardada> {
+    const g = await store.ler(id);
+    if (!g || g.contaId !== contaId) throw new SessaoNaoEncontrada();
+    return g;
+  }
+
   const servico: ServicoDeEntrevista = {
     // A lista para a tela: só o que o candidato precisa para escolher (VC-26).
     listarVagas() {
@@ -141,21 +168,27 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
-    async comecar(vagaId) {
+    // A ordem importa: a vez da conta só é gasta depois de tudo que pode recusar sem ela.
+    async comecar(vagaId, contaId) {
       const vaga = deps.vagas.get(vagaId); // Map: "__proto__" não acha nada
       if (!vaga) throw new VagaDesconhecida();
+      if (!(await orcamento.podeComecar())) throw new LimiteDoDia();
+      const dia = diaDe(agora());
+      if (!(await contas.usarVez(contaId, dia, ENTREVISTAS_POR_CONTA))) throw new LimiteDaConta();
       try {
-        const sessionId = await store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model));
+        const sessionId = await store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model), contaId);
+        await semAtrapalhar("gasto", () => orcamento.contarEntrevista());
         return { sessionId, pergunta: vaga.openingQuestion };
       } catch (e) {
+        // A sessão não nasceu: a vez volta para a pessoa (VC-58).
+        await semAtrapalhar("vez-da-conta", () => contas.devolverVez(contaId, dia));
         if (e instanceof LotadoError) throw new ServidorCheio();
         throw e;
       }
     },
 
-    async responder(id, resposta) {
-      const guardada = await store.ler(id);
-      if (!guardada) throw new SessaoNaoEncontrada();
+    async responder(id, resposta, contaId) {
+      const guardada = await lerDaConta(id, contaId);
       if (acabou(guardada.sessao)) throw new EntrevistaEncerrada();
       if (!(await store.ocupar(id))) throw new SessaoOcupada(); // VC-24: clique duplo
       try {
@@ -181,13 +214,12 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
       }
     },
 
-    async ver(id) {
+    async ver(id, contaId) {
       // A trava é olhada ANTES de ler: se o fim estava rodando, a linha lida pode ser a de antes da nota
       // (o banco responde depois), e ela não pode aparecer como resultado final. Como a trava só é
       // solta depois de salvar a nota, quem a viu livre antes de ler já lê a linha nova.
       const avaliandoAntes = await store.ocupada(id);
-      const g = await store.ler(id);
-      if (!g) throw new SessaoNaoEncontrada();
+      const g = await lerDaConta(id, contaId);
       if (!acabou(g.sessao)) return { encerrada: false, pergunta: g.sessao.state.current!.question };
       // Acabou mas ainda está ocupada = a avaliação do fim está rodando. Mostrar "sem nota" agora
       // pareceria o resultado definitivo; então diz só "avaliando".
@@ -198,8 +230,8 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
 
   return {
     listarVagas: servico.listarVagas,
-    comecar: (vagaId) => semBancoCaido(() => servico.comecar(vagaId)),
-    responder: (id, resposta) => semBancoCaido(() => servico.responder(id, resposta)),
-    ver: (id) => semBancoCaido(() => servico.ver(id)),
+    comecar: (vagaId, contaId) => semBancoCaido(() => servico.comecar(vagaId, contaId)),
+    responder: (id, resposta, contaId) => semBancoCaido(() => servico.responder(id, resposta, contaId)),
+    ver: (id, contaId) => semBancoCaido(() => servico.ver(id, contaId)),
   };
 }

@@ -5,7 +5,7 @@
 // Só lê. Precisa da DATABASE_URL no .env e do banco ligado (docker compose up -d).
 
 import { listarSessoes, lerSessao } from "../store/consulta.ts";
-import { criarPool } from "../store/postgres.ts";
+import { criarPool, prepararBanco } from "../store/postgres.ts";
 import { descreverSessao, descreverLista } from "./descrever-sessao.ts";
 
 if (!process.env.DATABASE_URL) {
@@ -17,6 +17,7 @@ const pool = criarPool(process.env.DATABASE_URL, { max: 1 });
 const id = process.argv[2];
 let codigo = 0;
 try {
+  await prepararBanco(pool); // um banco de antes da etapa A ainda não tem as contas
   if (id) {
     const g = await lerSessao(pool, id);
     if (g) console.log(descreverSessao(g).join("\n"));

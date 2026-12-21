@@ -22,6 +22,7 @@ function enviar(res: ServerResponse, r: Resposta): void {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store", // resultado de entrevista não fica guardado em cache
     "x-content-type-options": "nosniff",
+    ...(r.cookie === undefined ? {} : { "set-cookie": r.cookie }),
   });
   res.end(JSON.stringify(r.corpo));
 }
@@ -53,6 +54,15 @@ export function criarServidor(
       }),
     );
 
+    // VC-56: o navegador diz de onde veio o pedido. Mudar algo (tudo que não é GET) a partir de outro site,
+    // não. Quem não é navegador (PowerShell, testes) não manda o cabeçalho, e também não tem o cookie da pessoa.
+    const origem = req.headers["sec-fetch-site"];
+    if (metodo !== "GET" && origem !== undefined && origem !== "same-origin" && origem !== "none") {
+      enviar(res, { status: 403, corpo: { erro: "pedido vindo de outro site" } });
+      req.resume();
+      return;
+    }
+
     const pedacos: Buffer[] = [];
     let tamanho = 0;
     let estourou = false;
@@ -78,7 +88,7 @@ export function criarServidor(
       if (estourou) return;
       try {
         const corpo = Buffer.concat(pedacos).toString("utf8");
-        enviar(res, await api({ metodo: req.method ?? "", caminho: req.url ?? "", corpo }));
+        enviar(res, await api({ metodo: req.method ?? "", caminho: req.url ?? "", corpo, ...(req.headers.cookie === undefined ? {} : { cookie: req.headers.cookie }) }));
       } catch (e) {
         if (op.registrar) op.registrar(eventoDeErro("servidor", e));
         else console.error(e); // o detalhe fica só aqui no servidor

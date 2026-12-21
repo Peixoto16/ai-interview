@@ -4,18 +4,21 @@
 
 import { lerSessaoDoHash, hashDaSessao, lerVagas, lerComecou, lerPasso, lerSituacao } from "../dominio/sessao.js";
 import { podeEnviar } from "../dominio/resposta.js";
+import { lerConta } from "../dominio/conta.js";
 import { resultadoNaTela } from "../dominio/resultado.js";
 import { mensagemDeErro, MENSAGEM_RESPOSTA_ESTRANHA } from "../dominio/erros.js";
 import { temaInicial, outroTema } from "../dominio/tema.js";
 import { proximaConsulta } from "../dominio/consulta.js";
 
 export const MENSAGEM_DEMORANDO = "A nota está demorando. Volte mais tarde pelo mesmo link.";
+export const MENSAGEM_ENTRE_DE_NOVO = "Sua entrada venceu. Entre de novo para continuar de onde parou.";
 export const MENSAGEM_JA_CHEGOU = "Sua resposta anterior chegou. Esta é a próxima pergunta.";
 
 /** @typedef {import("../estado/loja.js").Estado} Estado */
 /** @typedef {{ status: number, corpo: unknown }} RespostaDoServidor */
 /**
  * @typedef {{
+ *   quemE(): Promise<RespostaDoServidor>,
  *   listarVagas(): Promise<RespostaDoServidor>,
  *   comecar(vagaId: string): Promise<RespostaDoServidor>,
  *   responder(sessionId: string, resposta: string): Promise<RespostaDoServidor>,
@@ -32,6 +35,9 @@ export const MENSAGEM_JA_CHEGOU = "Sua resposta anterior chegou. Esta é a próx
  * }} Navegador
  */
 
+/** Tudo o que pertence a uma sessão, zerado. */
+export const SEM_SESSAO = { sessionId: null, vagaTitulo: null, pergunta: null, rascunho: "", resultado: null, consultas: 0, enviando: false };
+
 /**
  * @param {{
  *   api: ApiDaEntrevista,
@@ -42,8 +48,19 @@ export const MENSAGEM_JA_CHEGOU = "Sua resposta anterior chegou. Esta é a próx
 export function criarControlador({ api, loja, navegador }) {
   const { ler, mudar } = loja;
 
-  /** Tudo o que pertence a uma sessão, zerado. */
-  const SEM_SESSAO = { sessionId: null, vagaTitulo: null, pergunta: null, rascunho: "", resultado: null, consultas: 0, enviando: false };
+  /**
+   * O servidor disse 401: a pessoa precisa entrar. O texto digitado e a sessão ficam, para voltar ao
+   * mesmo lugar (VC-53). Só avisa que "venceu" se ela já estava dentro.
+   */
+  function pedirEntrada() {
+    const erro = ler().nomeDaConta === null ? null : MENSAGEM_ENTRE_DE_NOVO;
+    mudar({ tela: "conta", modoDaConta: "entrar", nomeDaConta: null, enviando: false, erro });
+  }
+
+  /** A pessoa entrou: abre a entrevista do endereço, se houver, ou a lista de vagas. */
+  async function continuar() {
+    return ler().sessionId ? ver() : carregarVagas();
+  }
 
   async function carregarVagas() {
     const r = await api.listarVagas();
@@ -60,6 +77,7 @@ export function criarControlador({ api, loja, navegador }) {
     if (ler().enviando) return;
     mudar({ enviando: true });
     const r = await api.comecar(vagaId);
+    if (r.status === 401) return pedirEntrada();
     if (r.status !== 201) return mudar({ enviando: false, erro: mensagemDeErro(r.status, r.corpo) });
     let comecou;
     try {
@@ -89,6 +107,7 @@ export function criarControlador({ api, loja, navegador }) {
     if (!sessionId || !podeEnviar(rascunho, enviando)) return;
     mudar({ enviando: true });
     const r = await api.responder(sessionId, rascunho);
+    if (r.status === 401) return pedirEntrada();
     if (r.status !== 200) return conferirDepoisDaFalha(sessionId, mensagemDeErro(r.status, r.corpo));
     let passo;
     try {
@@ -105,6 +124,7 @@ export function criarControlador({ api, loja, navegador }) {
     const { sessionId } = ler();
     if (!sessionId) return carregarVagas();
     const r = await api.ver(sessionId);
+    if (r.status === 401) return pedirEntrada();
     if (r.status === 404) return sessaoVencida(r.corpo);
     if (r.status !== 200) return falhaAoVer(mensagemDeErro(r.status, r.corpo));
 
@@ -114,7 +134,12 @@ export function criarControlador({ api, loja, navegador }) {
     } catch {
       return falhaAoVer(MENSAGEM_RESPOSTA_ESTRANHA);
     }
-    if (situacao.tipo === "pergunta") return mudar({ tela: "entrevista", pergunta: situacao.pergunta, erro: null });
+    if (situacao.tipo === "pergunta") {
+      // O texto na caixa era de outra pergunta: a resposta tinha chegado antes de a entrada vencer.
+      const { pergunta, rascunho } = ler();
+      const jaChegou = pergunta !== null && pergunta !== situacao.pergunta && rascunho !== "";
+      return mudar({ tela: "entrevista", pergunta: situacao.pergunta, ...(jaChegou ? { rascunho: "", erro: MENSAGEM_JA_CHEGOU } : { erro: null }) });
+    }
     return irParaOFim(sessionId, situacao);
   }
 
@@ -128,6 +153,7 @@ export function criarControlador({ api, loja, navegador }) {
   async function conferirDepoisDaFalha(sessionId, erro) {
     const anterior = ler().pergunta;
     const r = await api.ver(sessionId);
+    if (r.status === 401) return pedirEntrada();
     if (r.status === 404) return sessaoVencida(r.corpo);
 
     let situacao = null;
@@ -179,9 +205,13 @@ export function criarControlador({ api, loja, navegador }) {
     });
   }
 
-  /** Falha ao abrir a sessão: mostra o aviso; se ainda estava carregando, vai para a lista. @param {string} erro */
+  /**
+   * Falha ao abrir a sessão: mostra o aviso. Se ainda estava carregando ou acabou de entrar, vai para a
+   * lista, que tem o botão de voltar para a entrevista (a sessão e o texto ficam).
+   * @param {string} erro
+   */
   function falhaAoVer(erro) {
-    if (ler().tela === "carregando") {
+    if (ler().tela === "carregando" || ler().tela === "conta") {
       mudar({ erro });
       return carregarVagas();
     }
@@ -207,11 +237,17 @@ export function criarControlador({ api, loja, navegador }) {
    */
   async function iniciar(hash, temaSalvo, sistemaEscuro) {
     mudar({ tema: temaInicial(temaSalvo, sistemaEscuro) });
-    const id = lerSessaoDoHash(hash);
-    if (!id) return carregarVagas();
-    mudar({ sessionId: id });
-    await ver();
+    mudar({ sessionId: lerSessaoDoHash(hash) });
+    const r = await api.quemE();
+    if (r.status === 401) return pedirEntrada();
+    if (r.status !== 200) return mudar({ tela: "conta", erro: mensagemDeErro(r.status, r.corpo) });
+    try {
+      mudar({ nomeDaConta: lerConta(r.corpo).nome });
+    } catch {
+      return mudar({ tela: "conta", erro: MENSAGEM_RESPOSTA_ESTRANHA });
+    }
+    await continuar();
   }
 
-  return { iniciar, carregarVagas, comecar, editar, enviar, ver, novaEntrevista, trocarTema };
+  return { iniciar, continuar, carregarVagas, comecar, editar, enviar, ver, novaEntrevista, trocarTema };
 }

@@ -13,7 +13,7 @@ import type { SessionStore } from "../src/store/sessoes.ts";
 import { registroDa } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import type { LlmCall, LlmRequest } from "../src/llm/types.ts";
-import { vaga, resposta, claudeBom } from "./apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre, contasLivres, contasComGente, COOKIE_DA_ANA } from "./apoio.ts";
 
 // Junta as linhas escritas, como se fosse o terminal.
 function capturar() {
@@ -54,6 +54,8 @@ async function servidorDeTeste(extra: { call?: LlmCall; store?: SessionStore; ao
     call: extra.call ?? claudeBom(),
     config: DEFAULT_CONFIG,
     model: "fake",
+    contas: contasComGente(),
+    orcamento: orcamentoLivre,
     registrar: cap.registrar,
     ...(extra.aoEncerrar ? { aoEncerrar: extra.aoEncerrar } : {}),
   });
@@ -63,7 +65,7 @@ async function servidorDeTeste(extra: { call?: LlmCall; store?: SessionStore; ao
   const pedir = async (metodo: string, caminho: string, corpo?: unknown) => {
     const r = await fetch(`http://127.0.0.1:${porta}${caminho}`, {
       method: metodo,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", cookie: COOKIE_DA_ANA },
       ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
     });
     return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
@@ -177,10 +179,10 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
   const base = storeNaMemoria();
   let caido = false;
   const store: SessionStore = { ...base, salvar: async (...a) => { if (caido) throw bancoCaiu(); return base.salvar(...a); } };
-  const sv = criarServicoDeEntrevista({ store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar });
-  const { sessionId } = await sv.comecar("backend");
+  const sv = criarServicoDeEntrevista({ store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", contas: contasLivres, orcamento: orcamentoLivre, registrar });
+  const { sessionId } = await sv.comecar("backend", 1);
   caido = true;
-  await assert.rejects(sv.responder(sessionId, resposta(0)), ServicoIndisponivel);
+  await assert.rejects(sv.responder(sessionId, resposta(0), 1), ServicoIndisponivel);
   const erros = eventos().filter((e) => e.evento === "erro");
   assert.equal(erros.length, 1);
   assert.deepEqual([erros[0].onde, erros[0].nome, erros[0].codigo], ["banco", "BancoIndisponivel", "ECONNREFUSED"]);
@@ -191,13 +193,13 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
 // O fim com nota é a parte cara (a avaliação é paga): se o banco piscar ao gravar a nota, insiste.
 function servicoComNota(store: SessionStore, registrar: ReturnType<typeof capturar>["registrar"], extra: { agoraMs?: () => number } = {}) {
   return criarServicoDeEntrevista({
-    store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar,
+    store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", contas: contasLivres, orcamento: orcamentoLivre, registrar,
     esperasSalvarMs: [1, 1], ...extra,
     aoEncerrar: async (s) => { const r = registroDa(s); return { ...r, result: { ...r.result, finalScore: 77 } }; },
   });
 }
 async function responderAteOFim(sv: ReturnType<typeof criarServicoDeEntrevista>, id: string) {
-  for (let i = 0; i < 20; i++) if ("fim" in (await sv.responder(id, resposta(i)))) return true;
+  for (let i = 0; i < 20; i++) if ("fim" in (await sv.responder(id, resposta(i), 1))) return true;
   return false;
 }
 
@@ -210,9 +212,9 @@ test("VC-38/VC-39: o banco pisca ao gravar a nota → tenta de novo, a nota fica
     salvar: async (id, s, r) => { if (r.result.finalScore !== null && falhas++ < 2) throw bancoCaiu(); return base.salvar(id, s, r); },
   };
   const sv = servicoComNota(store, registrar);
-  const { sessionId } = await sv.comecar("backend");
+  const { sessionId } = await sv.comecar("backend", 1);
   assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal");
-  const visto = await sv.ver(sessionId);
+  const visto = await sv.ver(sessionId, 1);
   assert.ok("resultado" in visto && visto.resultado.finalScore === 77, `a nota paga não se perdeu: ${JSON.stringify(visto)}`);
   const fins = eventos().filter((e) => e.evento === "fim");
   assert.equal(fins.length, 1);
@@ -228,7 +230,7 @@ test("VC-38/VC-39: o banco não volta ao gravar a nota → fim normal para o can
     salvar: async (id, s, r) => { if (r.result.finalScore !== null) { tentativas++; throw bancoCaiu(); } return base.salvar(id, s, r); },
   };
   const sv = servicoComNota(store, registrar);
-  const { sessionId } = await sv.comecar("backend");
+  const { sessionId } = await sv.comecar("backend", 1);
   assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal, não um erro");
   assert.equal(tentativas, 3, "tentou 3 vezes");
   const fins = eventos().filter((e) => e.evento === "fim");
@@ -236,7 +238,7 @@ test("VC-38/VC-39: o banco não volta ao gravar a nota → fim normal para o can
   assert.deepEqual([fins[0].gravado, fins[0].semNotaPorque], [false, "banco"]);
   assert.ok(eventos().some((e) => e.evento === "erro" && e.onde === "banco" && e.codigo === "ECONNREFUSED"));
   assert.ok(!linhas.join("").includes("segredo"));
-  const visto = await sv.ver(sessionId); // o que ficou guardado: encerrada, sem nota, revisão humana
+  const visto = await sv.ver(sessionId, 1); // o que ficou guardado: encerrada, sem nota, revisão humana
   assert.ok("resultado" in visto && visto.resultado.finalScore === null && visto.resultado.revisaoHumana === true, JSON.stringify(visto));
   assert.equal(await base.ocupada(sessionId), false, "a trava foi solta");
 });
@@ -257,7 +259,7 @@ test("VC-39: a pessoa corta a conexão no meio do pedido → uma linha de pedido
     const { corpo } = await t.pedir("POST", "/sessoes", { vagaId: "backend" });
     const caminho = `/sessoes/${corpo.sessionId}/respostas`;
     const corte = new AbortController();
-    const indo = fetch(`${t.base}${caminho}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resposta: resposta(0) }), signal: corte.signal }).catch(() => "cortado");
+    const indo = fetch(`${t.base}${caminho}`, { method: "POST", headers: { "content-type": "application/json", cookie: COOKIE_DA_ANA }, body: JSON.stringify({ resposta: resposta(0) }), signal: corte.signal }).catch(() => "cortado");
     await chegouNaIA;
     corte.abort();
     assert.equal(await indo, "cortado");
@@ -290,7 +292,7 @@ test("VC-38: banco TRAVADO ao gravar a nota (falha lenta) → não insiste depoi
     },
   };
   const sv = servicoComNota(store, registrar, { agoraMs: () => relogio });
-  const { sessionId } = await sv.comecar("backend");
+  const { sessionId } = await sv.comecar("backend", 1);
   assert.ok(await responderAteOFim(sv, sessionId), "o candidato recebe o fim normal");
   assert.equal(tentativas, 1, "passou de 5 s: não tenta de novo (o pior caso cabe no prazo da tela)");
   const fins = eventos().filter((e) => e.evento === "fim");

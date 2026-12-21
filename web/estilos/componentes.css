@@ -88,6 +88,14 @@
   resize: vertical;
 }
 
+/* entrar e criar conta */
+.conta { max-width: 380px; }
+.conta__campo { display: block; margin: 0 0 16px; }
+.conta__rotulo { display: block; font-weight: 600; margin-bottom: 6px; }
+.conta__entrada { min-height: 0; }
+.conta__dica { display: block; color: var(--suave); margin-top: 6px; }
+.conta__acoes { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+
 /* aviso (erro, revisão humana) */
 .aviso {
   background: var(--alerta-fundo);

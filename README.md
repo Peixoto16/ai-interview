@@ -52,6 +52,8 @@ npm run web:dev      # a tela com recarga automática enquanto você edita (com 
 npm run probe        # testa as suposições sobre a API do Claude e grava a evidência em evidencias/ (custa centavos)
 npm run banco:subir  # liga o Postgres no Docker (só no seu computador, porta 5433)
 npm run entrevistas  # lista as entrevistas guardadas no banco; com `-- <id>`, mostra uma por dentro
+npm run contas       # lista as contas; `-- nova-senha <e-mail>` cria uma senha, `-- apagar <e-mail>` apaga
+npm run gastos       # quanto o servidor gastou com o Claude nos últimos dias
 ```
 
 ### Guardar as entrevistas (Postgres no Docker)
@@ -66,6 +68,21 @@ As entrevistas ficam no banco por 30 dias sem uso e depois são apagadas. O serv
 
 No Windows (PowerShell), use `npm.cmd` no lugar de `npm`.
 
+### Contas e teto de gasto
+
+Só faz entrevista quem cria uma conta na tela (nome, e-mail e senha) e entra. Cada entrevista é da conta que a começou, e cada conta começa no máximo 3 por dia.
+
+```powershell
+npm.cmd run contas                             # quem tem conta e quantas entrevistas guardadas
+npm.cmd run contas -- nova-senha ana@x.com     # a pessoa esqueceu: sorteia uma senha nova (aparece uma vez só)
+npm.cmd run contas -- apagar ana@x.com         # apaga a conta E as entrevistas dela (não tem volta)
+npm.cmd run gastos                             # o gasto de hoje contra o teto, e dos últimos dias
+```
+
+- **Teto:** `TETO_DIARIO_USD` no `.env` (padrão: 1 dólar). No teto, ninguém começa entrevista nova e quem está no meio termina. No dobro, o servidor para de chamar o Claude: as perguntas viram a de reserva e a entrevista fica sem nota.
+- **Sem banco:** as contas também ficam na memória e somem quando o servidor desliga.
+- **Coloque também um limite mensal no painel da Anthropic.** Ele é a última trava: uma chamada que passa do prazo é repetida sozinha, e a primeira tentativa pode ser cobrada sem o nosso teto ver. `npm run entrevista`, `calibrar` e `probe` também não passam pelo teto.
+
 ### Testar a tela sem gastar nada (PowerShell)
 
 Com uma chave falsa e a IA apontada para um endereço que não existe, toda pergunta vira a pergunta de reserva (plano B). Dá para fazer a entrevista inteira no navegador sem custo:
@@ -75,27 +92,35 @@ npm.cmd run build
 $env:ANTHROPIC_API_KEY="falsa"; $env:ANTHROPIC_BASE_URL="http://127.0.0.1:9"; npm.cmd run servidor
 ```
 
+Essas chamadas falham sem custo, mas o servidor não tem como saber disso: ele anota o valor reservado no gasto do dia. Feche o terminal depois, para as variáveis falsas não valerem na próxima vez.
+
 ### Conversando com o servidor (PowerShell)
 
 ```powershell
-$s = Invoke-RestMethod -Method Post http://127.0.0.1:3000/sessoes -Body '{"vagaId":"backend"}'
+# `-SessionVariable eu` guarda o cookie de quem entrou; `-WebSession $eu` mostra o cookie nos outros pedidos
+Invoke-RestMethod -Method Post http://127.0.0.1:3000/contas -Body '{"nome":"Ana","email":"ana@x.com","senha":"uma-senha-boa"}' -SessionVariable eu
+$s = Invoke-RestMethod -Method Post http://127.0.0.1:3000/sessoes -Body '{"vagaId":"backend"}' -WebSession $eu
 $s.pergunta                                   # a 1a pergunta
-Invoke-RestMethod -Method Post "http://127.0.0.1:3000/sessoes/$($s.sessionId)/respostas" -Body '{"resposta":"Construí uma API de pagamentos..."}'
-Invoke-RestMethod "http://127.0.0.1:3000/sessoes/$($s.sessionId)"   # a pergunta da vez, ou o resultado no fim
+Invoke-RestMethod -Method Post "http://127.0.0.1:3000/sessoes/$($s.sessionId)/respostas" -Body '{"resposta":"Construí uma API de pagamentos..."}' -WebSession $eu
+Invoke-RestMethod "http://127.0.0.1:3000/sessoes/$($s.sessionId)" -WebSession $eu   # a pergunta da vez, ou o resultado no fim
 ```
 
 | Rota | Corpo | Resposta |
 |---|---|---|
+| `POST /contas` | `{"nome", "email", "senha"}` | `201 {nome}` e o cookie de entrada |
+| `POST /entrar` | `{"email", "senha"}` | `200 {nome}` e o cookie de entrada |
+| `POST /sair` | — | `200 {}` |
+| `GET /conta` | — | `200 {nome}` ou `401` |
 | `GET /vagas` | — | `200 {vagas: [{id, titulo, descricao}]}` |
 | `POST /sessoes` | `{"vagaId": "backend"}` | `201 {sessionId, pergunta}` |
 | `POST /sessoes/<id>/respostas` | `{"resposta": "..."}` (até 4000 caracteres) | `200 {pergunta}` ou `200 {fim: true}` |
 | `GET /sessoes/<id>` | — | `{encerrada: false, pergunta}` ou `{encerrada: true, resultado: {finalScore, notas, revisaoHumana}}` |
 
-Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevista encerrada ou resposta anterior ainda em andamento, `413` corpo acima de 16 KB, `503` servidor cheio. O corpo do erro é sempre `{"erro": "frase curta"}`.
+Erros: `400` pedido torto, `401` precisa entrar (ou e-mail e senha errados), `403` pedido vindo de outro site, `404` rota que não existe, ou sessão que não existe ou é de outra conta, `409` entrevista encerrada, resposta anterior ainda em andamento ou e-mail que já tem conta, `413` corpo acima de 16 KB, `429` teto do dia, limite da conta ou muitas senhas erradas, `503` servidor cheio. O corpo do erro é sempre `{"erro": "frase curta"}`.
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **465 testes** (440 no `node --test` e 25 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **649 testes** (607 no `node --test` e 42 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -115,7 +140,9 @@ ai-interview/
 ├── src/llm/            # o contrato de uma chamada à IA, o envelope e o prazo (usados pelas duas IAs)
 ├── src/tools/          # as ferramentas da IA (só leitura, presas à vaga da sessão; VC-12)
 ├── src/loop/           # o laço: o passo (darPasso, igual no terminal e no servidor), a avaliação do fim
-├── src/store/          # onde ficam as sessões em andamento (memória, atrás de uma interface)
+├── src/conta/          # login: senha em hash, entrada (token) e freio de tentativas (etapa A)
+├── src/gasto/          # preços do Claude e o orçamento do dia: reserva antes, acerto depois (etapa A)
+├── src/store/          # onde ficam sessões, contas e gastos (memória ou Postgres, atrás de uma interface)
 ├── src/api/            # o backend, em camadas:
 │   ├── servidor.ts     #   a porta HTTP (node:http) e o limite de 16 KB
 │   ├── estaticos/      #   entrega o build da tela, web/dist/ (lido na partida; o caminho pedido nunca vira caminho de disco)
@@ -126,7 +153,7 @@ ai-interview/
 │   └── app.ts          #   monta as camadas: criarApi
 ├── src/orientador/     # o 3º agente: explica a nota ao candidato; o verificador em código decide se o texto sai (Fase 10)
 ├── src/probe/          # o probe: 7 perguntas sobre a API do Claude (medir, não supor; Fase 9)
-├── src/cli/            # `npm run entrevista`, `calibrar`, `servidor` e `probe`
+├── src/cli/            # `npm run entrevista`, `entrevistas`, `contas`, `gastos`, `calibrar`, `servidor` e `probe`
 ├── web/                # a TELA em React (roda no navegador, nunca vê a chave), em camadas:
 │   ├── index.html      #   a casca (entrada do Vite)
 │   ├── vite.config.js  #   build em web/dist/ e o atalho de desenvolvimento
@@ -146,7 +173,7 @@ ai-interview/
 ├── evals/              # golden set (o gabarito com nota humana) e o resultado da calibração
 ├── test/               # um teste por critério da spec (nome cita o VC); test/web/ = a tela (*.test.jsx rodam no Vitest)
 ├── docs/
-│   ├── spec.md         # as regras da entrevista (VC-01 a VC-31)
+│   ├── spec.md         # as regras da entrevista (VC-01 a VC-58)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
 │   ├── adr/            # registros de decisão (Claude Haiku, ferramentas, backend em Node, tela, React, probe)
 │   ├── contrato-harness.md

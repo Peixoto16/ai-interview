@@ -96,6 +96,19 @@ for (const [nome, fabrica] of FABRICAS) {
     assert.equal(await st.ler(UUID_QUE_NAO_EXISTE), undefined);
   });
 
+  test(`VC-55 [${nome}]: a sessão guarda a conta que a começou, e salvar não o apaga`, async (t) => {
+    const st = await abrir(t);
+    if (!st) return;
+    const id = await st.criar("backend", nova(), 7);
+    assert.equal((await st.ler(id))?.contaId, 7);
+    const s = await darPasso(nova(), resposta(0), claudeBom());
+    await st.salvar(id, s, registroDa(s));
+    assert.equal((await st.ler(id))?.contaId, 7);
+    assert.ok(!JSON.stringify((await st.ler(id))?.registro).includes("contaId"), "o registro da entrevista não muda");
+    const semConta = await st.criar("backend", nova());
+    assert.equal((await st.ler(semConta))?.contaId, undefined);
+  });
+
   test(`VC-36 [${nome}]: a sessão volta igual à salva e o replay bate`, async (t) => {
     const st = await abrir(t);
     if (!st) return;
@@ -325,7 +338,7 @@ test("VC-38: banco fora do ar → toda operação rejeita com BancoIndisponivel 
 import { readFileSync } from "node:fs";
 
 test("VC-36: as consultas ao banco usam parâmetros ($1...), nunca ${...} dentro do SQL", () => {
-  for (const arq of ["postgres.ts", "consulta.ts"]) {
+  for (const arq of ["postgres.ts", "consulta.ts", "gastos.ts", "contas.ts"]) {
     const fonte = readFileSync(new URL(`../src/store/${arq}`, import.meta.url), "utf8");
     const sqlComTexto = fonte.match(/`[^`]*\b(?:SELECT|INSERT|UPDATE|DELETE)\b[^`]*\$\{[^`]*`/g) ?? [];
     assert.deepEqual(sqlComTexto, [], arq);
@@ -400,4 +413,16 @@ test("VC-36 [postgres]: a linha some no meio do salvar → erro 'sessão não ex
   const id = await st.criar("backend", nova());
   const s = await darPasso(nova(), resposta(0), claudeBom());
   await assert.rejects(st.salvar(id, s, registroDa(s)), /sessão não existe/);
+});
+
+test("VC-55 [postgres]: banco criado antes da etapa A ganha a coluna da conta sem perder as entrevistas", async (t) => {
+  const pool = await bancoDeTeste("banco_antigo");
+  if (!pool) return t.skip("sem banco: suba com `docker compose up -d`");
+  await pool.query("TRUNCATE sessoes");
+  await pool.query("ALTER TABLE sessoes DROP COLUMN conta_id");
+  await pool.query("INSERT INTO sessoes (id, vaga_id, sessao, registro, encerrada, perguntas, criada_em, atualizada_em) VALUES ($1, 'backend', '{}', '{}', false, 0, 1, 1)", [UUID_QUE_NAO_EXISTE]);
+  const { prepararBanco } = await import("../src/store/postgres.ts");
+  await prepararBanco(pool);
+  await prepararBanco(pool); // ligar de novo não quebra
+  assert.deepEqual((await pool.query("SELECT vaga_id, conta_id FROM sessoes")).rows, [{ vaga_id: "backend", conta_id: null }]);
 });

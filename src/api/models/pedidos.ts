@@ -2,6 +2,8 @@
 // O corpo é dado de fora (não confiável): JSON de objeto simples, só com as chaves da lista,
 // todas presentes. Chave a mais (ex.: `sessionId`) = recusa (VC-22).
 
+import { conferirNome, conferirEmail, conferirSenha, SENHA_MAX } from "../../conta/regras.ts";
+
 export const LIMITE_RESPOSTA = 4000; // caracteres (VC-23)
 
 export interface ComecarDto {
@@ -10,6 +12,15 @@ export interface ComecarDto {
 
 export interface RespostaDto {
   resposta: string;
+}
+
+export interface EntrarDto {
+  email: string;
+  senha: string;
+}
+
+export interface CriarContaDto extends EntrarDto {
+  nome: string;
 }
 
 export type Lido<T> = { ok: true; dado: T } | { ok: false; erro: string };
@@ -42,4 +53,27 @@ export function lerResposta(corpo: string): Lido<RespostaDto> {
   if (typeof resposta !== "string" || resposta.trim() === "") return { ok: false, erro: "a resposta tem que ser um texto não vazio" };
   if (resposta.length > LIMITE_RESPOSTA) return { ok: false, erro: `a resposta passa de ${LIMITE_RESPOSTA} caracteres` };
   return { ok: true, dado: { resposta } };
+}
+
+export function lerCriarConta(corpo: string): Lido<CriarContaDto> {
+  const r = lerObjeto(corpo, ["nome", "email", "senha"]);
+  if (!r.ok) return r;
+  const nome = conferirNome(r.dado.nome);
+  if (!nome.ok) return nome;
+  const email = conferirEmail(r.dado.email);
+  if (!email.ok) return email;
+  const senha = conferirSenha(r.dado.senha);
+  if (!senha.ok) return senha;
+  return { ok: true, dado: { nome: nome.valor, email: email.valor, senha: senha.valor } };
+}
+
+// Ao entrar, senha curta não é "pedido torto": é só uma senha errada, e conta como tentativa.
+export function lerEntrar(corpo: string): Lido<EntrarDto> {
+  const r = lerObjeto(corpo, ["email", "senha"]);
+  if (!r.ok) return r;
+  const email = conferirEmail(r.dado.email);
+  if (!email.ok) return email;
+  const senha = r.dado.senha;
+  if (typeof senha !== "string" || senha.length > SENHA_MAX) return { ok: false, erro: "confira a senha" };
+  return { ok: true, dado: { email: email.valor, senha } };
 }

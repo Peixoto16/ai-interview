@@ -13,20 +13,23 @@ const RESULTADO = {
   revisaoHumana: false,
 };
 
+const DENTRO = { status: 200, corpo: { nome: "Ana" } };
+const FORA = { status: 401, corpo: { erro: "entre na sua conta para continuar" } };
+
 type R = { status: number; corpo: unknown };
 
 // Api falsa: cada função devolve, em ordem, as respostas programadas; grava cada chamada.
-function apiFalsa(prog: Partial<Record<"listarVagas" | "comecar" | "responder" | "ver", R[]>>) {
+function apiFalsa(prog: Partial<Record<"quemE" | "listarVagas" | "comecar" | "responder" | "ver", R[]>>) {
   const chamadas: string[] = [];
   const fila = (nome: keyof typeof prog) => async (...args: unknown[]) => {
-    chamadas.push(`${nome}(${args.map((a) => JSON.stringify(a)).join(",")})`);
-    const r = prog[nome]?.shift();
+    if (nome !== "quemE") chamadas.push(`${nome}(${args.map((a) => JSON.stringify(a)).join(",")})`);
+    const r = prog[nome]?.shift() ?? (nome === "quemE" ? DENTRO : undefined); // por padrão, a pessoa já entrou
     if (!r) throw new Error(`resposta não programada para ${nome}`);
     return r;
   };
   return {
     chamadas,
-    api: { listarVagas: fila("listarVagas"), comecar: fila("comecar"), responder: fila("responder"), ver: fila("ver") },
+    api: { quemE: fila("quemE"), listarVagas: fila("listarVagas"), comecar: fila("comecar"), responder: fila("responder"), ver: fila("ver") },
   };
 }
 
@@ -338,4 +341,114 @@ test("VC-30: falha no envio e a conferência também falha: mantém o texto e o 
   assert.equal(e.pergunta, "Q1");
   assert.equal(e.erro, "Sem conexão com o servidor. Tente de novo.");
   assert.equal(e.enviando, false);
+});
+
+// ---- etapa A (VC-53): a conta ----
+
+const NO_MEIO = { status: 200, corpo: { encerrada: false, pergunta: "Q1" } };
+
+test("VC-53: sem ter entrado, abre a tela da conta e não pede mais nada ao servidor", async () => {
+  const m = montar({ quemE: [FORA] });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  const e = m.loja.ler();
+  assert.deepEqual([e.tela, e.erro, e.nomeDaConta], ["conta", null, null]);
+  assert.deepEqual(m.chamadas, []);
+  assert.deepEqual(m.log, [], "o endereço fica, para voltar à entrevista depois de entrar");
+});
+
+test("VC-53: quem já entrou vai direto, e o nome fica na tela", async () => {
+  const m = montar({ listarVagas: [{ status: 200, corpo: VAGAS }] });
+  await m.ct.iniciar("", null, false);
+  assert.deepEqual([m.loja.ler().tela, m.loja.ler().nomeDaConta], ["vagas", "Ana"]);
+});
+
+test("VC-53: servidor fora ou resposta estranha ao perguntar quem é → tela da conta com aviso", async () => {
+  for (const r of [{ status: 0, corpo: null }, { status: 503, corpo: {} }, { status: 200, corpo: { nome: 5 } }]) {
+    const m = montar({ quemE: [r] });
+    await m.ct.iniciar("", null, false);
+    assert.equal(m.loja.ler().tela, "conta");
+    assert.ok(m.loja.ler().erro);
+  }
+});
+
+test("VC-53: a entrada venceu ao enviar → pede login sem perder o texto; ao voltar, a mesma pergunta e o rascunho", async () => {
+  const m = montar({ ver: [NO_MEIO, NO_MEIO], responder: [FORA] });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  m.ct.editar("minha resposta comprida");
+  await m.ct.enviar();
+  let e = m.loja.ler();
+  assert.deepEqual([e.tela, e.enviando, e.rascunho, e.sessionId, e.nomeDaConta], ["conta", false, "minha resposta comprida", ID, null]);
+  assert.match(e.erro!, /Entre de novo/);
+  await m.ct.continuar();
+  e = m.loja.ler();
+  assert.deepEqual([e.tela, e.pergunta, e.rascunho, e.erro], ["entrevista", "Q1", "minha resposta comprida", null]);
+});
+
+test("VC-53: a entrada venceu ao começar, ao ver ou na conferência depois de uma falha → tela da conta", async () => {
+  const comecando = montar({ listarVagas: [{ status: 200, corpo: VAGAS }], comecar: [FORA] });
+  await comecando.ct.iniciar("", null, false);
+  await comecando.ct.comecar("backend");
+  assert.deepEqual([comecando.loja.ler().tela, comecando.loja.ler().enviando], ["conta", false]);
+  const vendo = montar({ ver: [FORA] });
+  await vendo.ct.iniciar(`#sessao=${ID}`, null, false);
+  assert.equal(vendo.loja.ler().tela, "conta");
+  const conferindo = montar({ ver: [NO_MEIO, FORA], responder: [{ status: 0, corpo: null }] });
+  await conferindo.ct.iniciar(`#sessao=${ID}`, null, false);
+  conferindo.ct.editar("texto");
+  await conferindo.ct.enviar();
+  const e = conferindo.loja.ler();
+  assert.deepEqual([e.tela, e.enviando, e.rascunho], ["conta", false, "texto"]);
+});
+
+test("VC-53: entrou com outra conta → a entrevista não é dela: limpa o texto e vai para as vagas", async () => {
+  const m = montar({ ver: [NO_MEIO, { status: 404, corpo: {} }], responder: [FORA], listarVagas: [{ status: 200, corpo: VAGAS }] });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  m.ct.editar("texto da Ana");
+  await m.ct.enviar();
+  await m.ct.continuar();
+  const e = m.loja.ler();
+  assert.deepEqual([e.tela, e.rascunho, e.sessionId], ["vagas", "", null]);
+});
+
+test("VC-53: entrou, mas o servidor falhou ao abrir a entrevista → sai da tela da conta, com o aviso", async () => {
+  const m = montar({ quemE: [FORA], ver: [{ status: 503, corpo: {} }], listarVagas: [{ status: 200, corpo: VAGAS }] });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  await m.ct.continuar();
+  assert.equal(m.loja.ler().tela, "vagas");
+  assert.ok(m.loja.ler().erro);
+});
+
+test("VC-50/VC-58: recusa ao começar (429) mostra a frase do servidor; clique duplo começa uma só", async () => {
+  const frase = "você já fez as 3 entrevistas de hoje, volte amanhã";
+  const m = montar({ listarVagas: [{ status: 200, corpo: VAGAS }], comecar: [{ status: 429, corpo: { erro: frase } }] });
+  await m.ct.iniciar("", null, false);
+  await Promise.all([m.ct.comecar("backend"), m.ct.comecar("backend")]);
+  assert.deepEqual([m.loja.ler().tela, m.loja.ler().erro, m.loja.ler().enviando], ["vagas", frase, false]);
+  assert.equal(m.chamadas.filter((c) => c.startsWith("comecar")).length, 1);
+});
+
+test("VC-53: entrou de novo e a rede falhou ao voltar → a sessão e o texto ficam, e dá para continuar", async () => {
+  const m = montar({ ver: [NO_MEIO, { status: 0, corpo: null }, NO_MEIO], responder: [FORA], listarVagas: [{ status: 200, corpo: VAGAS }] });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  m.ct.editar("minha resposta");
+  await m.ct.enviar();
+  await m.ct.continuar();
+  let e = m.loja.ler();
+  assert.deepEqual([e.tela, e.sessionId, e.rascunho], ["vagas", ID, "minha resposta"]);
+  await m.ct.continuar();
+  e = m.loja.ler();
+  assert.deepEqual([e.tela, e.pergunta, e.rascunho, e.erro], ["entrevista", "Q1", "minha resposta", null]);
+});
+
+test("VC-53: a resposta já tinha chegado antes do login → pergunta nova com a caixa vazia e o aviso", async () => {
+  const m = montar({
+    ver: [NO_MEIO, FORA, { status: 200, corpo: { encerrada: false, pergunta: "Q2" } }],
+    responder: [{ status: 0, corpo: null }],
+  });
+  await m.ct.iniciar(`#sessao=${ID}`, null, false);
+  m.ct.editar("resposta da Q1");
+  await m.ct.enviar();
+  await m.ct.continuar();
+  const e = m.loja.ler();
+  assert.deepEqual([e.tela, e.pergunta, e.rascunho, e.erro], ["entrevista", "Q2", "", MENSAGEM_JA_CHEGOU]);
 });

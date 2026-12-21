@@ -7,6 +7,8 @@ test("loja: o estado inicial é o combinado", () => {
   assert.deepEqual({ ...ESTADO_INICIAL }, {
     tela: "carregando",
     vagas: [],
+    nomeDaConta: null,
+    modoDaConta: "entrar",
     vagaTitulo: null,
     sessionId: null,
     pergunta: null,

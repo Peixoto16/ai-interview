@@ -3,8 +3,10 @@
 
 /**
  * @typedef {{
- *   tela: "carregando" | "vagas" | "entrevista" | "avaliando" | "resultado",
+ *   tela: "carregando" | "conta" | "vagas" | "entrevista" | "avaliando" | "resultado",
  *   vagas: { id: string, titulo: string, descricao: string }[],
+ *   nomeDaConta: string | null,
+ *   modoDaConta: "entrar" | "criar",
  *   vagaTitulo: string | null,
  *   sessionId: string | null,
  *   pergunta: string | null,
@@ -38,6 +40,8 @@ function congelar(o) {
 export const ESTADO_INICIAL = congelar({
   tela: "carregando",
   vagas: [],
+  nomeDaConta: null, // quem entrou; a senha nunca passa por aqui (VC-53)
+  modoDaConta: "entrar",
   vagaTitulo: null,
   sessionId: null,
   pergunta: null,

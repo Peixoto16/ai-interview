@@ -12,6 +12,8 @@
     "servidor": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/servidor.ts",
     "banco:subir": "docker compose up -d",
     "entrevistas": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/entrevistas.ts",
+    "contas": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/contas.ts",
+    "gastos": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/gastos.ts",
     "probe": "node --env-file-if-exists=.env --experimental-strip-types --no-warnings src/cli/probe.ts"
   },
   "dependencies": {

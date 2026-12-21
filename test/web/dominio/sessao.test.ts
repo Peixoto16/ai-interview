@@ -49,3 +49,4 @@ test("VC-30: lerVagas confere cada vaga e recusa item torto", () => {
     assert.throws(() => lerVagas(ruim), Error, JSON.stringify(ruim));
   }
 });
+

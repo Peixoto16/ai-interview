@@ -291,3 +291,42 @@ test("VC-17 e VC-14: claudeCall devolve o modelo que respondeu e repassa o sinal
   assert.deepEqual(resp.saida, { nextQuestion: "Oi?", done: false });
   assert.equal(opcoesRecebidas?.signal, ctrl.signal);
 });
+
+// ---- etapa A (VC-51): a chamada conta quantos tokens gastou ----
+
+const pedidoCurto = { system: "s", user: "u", schema: {}, maxTokens: 10 };
+const clienteQueDevolve = (msg: Record<string, unknown>) => ({ messages: { create: async () => ({ content: [], stop_reason: "end_turn", ...msg }) } }) as never;
+const OK = [{ type: "text", text: '{"ok":true}' }];
+
+test("VC-51: claudeCall devolve o uso, somando a parte em cache (null vale 0)", async () => {
+  const usage = { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 3, output_tokens: 50 };
+  const r = await claudeCall({ cliente: clienteQueDevolve({ content: OK, usage }) })(pedidoCurto);
+  assert.deepEqual(r.uso, { entrada: 123, saida: 50 });
+  const semCache = { input_tokens: 100, cache_creation_input_tokens: null, cache_read_input_tokens: null, output_tokens: 50 };
+  const r2 = await claudeCall({ cliente: clienteQueDevolve({ content: OK, usage: semCache }) })(pedidoCurto);
+  assert.deepEqual(r2.uso, { entrada: 100, saida: 50 });
+});
+
+test("VC-51: recusa, resposta cortada, vazia e não-JSON também foram cobradas: a falha leva o uso", async () => {
+  const usage = { input_tokens: 7, output_tokens: 9 };
+  const casos = [
+    { stop_reason: "refusal", content: [] },
+    { stop_reason: "max_tokens", content: [{ type: "text", text: '{"ok":' }] },
+    { content: [] },
+    { content: [{ type: "text", text: "não é json" }] },
+  ];
+  for (const c of casos) {
+    await assert.rejects(claudeCall({ cliente: clienteQueDevolve({ ...c, usage }) })(pedidoCurto), (e: unknown) => {
+      assert.ok(e instanceof FalhaDaIA);
+      assert.deepEqual(e.uso, { entrada: 7, saida: 9 });
+      return true;
+    });
+  }
+});
+
+test("VC-51: sem `usage` (ou com número estranho), o uso fica desconhecido, nunca inventado", async () => {
+  for (const usage of [undefined, null, {}, { input_tokens: -1, output_tokens: 2 }, { input_tokens: "5", output_tokens: 2 }, { input_tokens: 1, output_tokens: NaN }]) {
+    const r = await claudeCall({ cliente: clienteQueDevolve({ content: OK, usage }) })(pedidoCurto);
+    assert.equal(r.uso, undefined, JSON.stringify(usage));
+  }
+});

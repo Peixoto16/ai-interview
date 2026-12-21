@@ -13,12 +13,14 @@ export interface ResumoSessao {
   encerrada: boolean;
   perguntas: number;
   nota: number | null;
+  conta: string | null; // "Ana (ana@x.com)"; null = de antes do login, ou a conta foi apagada (VC-55)
 }
 
-
 export async function listarSessoes(pool: Pool, limite = 20): Promise<ResumoSessao[]> {
-  const r = await pool.query<{ id: string; vaga_id: string; atualizada_em: string; encerrada: boolean; perguntas: number; nota: number | null }>(
-    "SELECT id, vaga_id, atualizada_em, encerrada, perguntas, nota FROM sessoes ORDER BY atualizada_em DESC, id LIMIT $1",
+  const r = await pool.query<{ id: string; vaga_id: string; atualizada_em: string; encerrada: boolean; perguntas: number; nota: number | null; conta: string | null }>(
+    `SELECT s.id, s.vaga_id, s.atualizada_em, s.encerrada, s.perguntas, s.nota, c.nome || ' (' || c.email || ')' AS conta
+       FROM sessoes s LEFT JOIN contas c ON c.id = s.conta_id
+      ORDER BY s.atualizada_em DESC, s.id LIMIT $1`,
     [limite],
   );
   return r.rows.map((l) => ({
@@ -28,6 +30,7 @@ export async function listarSessoes(pool: Pool, limite = 20): Promise<ResumoSess
     encerrada: l.encerrada,
     perguntas: l.perguntas,
     nota: l.nota,
+    conta: l.conta,
   }));
 }
 

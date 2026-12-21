@@ -10,8 +10,9 @@ import { criarServidor } from "../../src/api/servidor.ts";
 import { carregarTela } from "../../src/api/estaticos/tela.ts";
 import { criarApi } from "../../src/api/app.ts";
 import { storeNaMemoria } from "../../src/store/sessoes.ts";
+import { contasNaMemoria } from "../../src/store/contas.ts";
 import { DEFAULT_CONFIG } from "../../src/harness/config.ts";
-import { vaga, resposta, claudeBom } from "../apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre } from "../apoio.ts";
 
 const CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -24,6 +25,8 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
     call: claudeBom(),
     config: DEFAULT_CONFIG,
     model: "fake",
+    contas: contasNaMemoria(),
+    orcamento: orcamentoLivre,
     aoErro: () => {},
   });
   assert.ok(existsSync("web/dist/index.html"), "falta o build da tela: rode npm run build");
@@ -31,8 +34,9 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
   const tudo: string[] = [];
+  let cookie = "";
   const pegar = async (caminho: string, init?: RequestInit) => {
-    const r = await fetch(base + caminho, init);
+    const r = await fetch(base + caminho, { ...init, headers: { cookie } });
     const texto = await r.text();
     tudo.push(texto);
     return { r, texto };
@@ -62,7 +66,13 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
       // tem essa palavra. A proibição vale para o NOSSO código e é conferida em web/src pelo estrutura.test.)
     }
 
-    // 3. Uma entrevista inteira pelas rotas.
+    // 3. Sem entrar, nada começa. Criar a conta já entra, e o cookie vale para o resto.
+    assert.equal((await pegar("/sessoes", { method: "POST", body: JSON.stringify({ vagaId: "backend" }) })).r.status, 401);
+    const criou = await pegar("/contas", { method: "POST", body: JSON.stringify({ nome: "Ana", email: "ana@x.com", senha: "segredo-da-ana" }) });
+    assert.equal(criou.r.status, 201);
+    cookie = criou.r.headers.get("set-cookie")!.split(";")[0];
+
+    // 4. Uma entrevista inteira pelas rotas.
     const vagas = JSON.parse((await pegar("/vagas")).texto);
     assert.deepEqual(vagas.vagas.map((v: { id: string }) => v.id), ["backend"]);
     const comecou = JSON.parse((await pegar("/sessoes", { method: "POST", body: JSON.stringify({ vagaId: "backend" }) })).texto);
@@ -77,8 +87,9 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
     assert.equal(situacao.encerrada, true);
     assert.ok("resultado" in situacao);
 
-    // 4. Em nada do que saiu do servidor aparece a chave.
+    // 5. Em nada do que saiu do servidor aparece a chave.
     assert.ok(!tudo.join("\n").includes("CHAVE-FALSA"));
+    assert.ok(!tudo.join("\n").includes("segredo-da-ana"));
   } finally {
     await new Promise<void>((r) => srv.close(() => r()));
     if (antes === undefined) delete process.env.ANTHROPIC_API_KEY;

@@ -28,13 +28,16 @@ function montar(mudancas = {}) {
     digitar: vi.fn((texto) => controlador.editar(texto)),
     enviar: vi.fn(() => controlador.enviar()),
   };
-  render(<App loja={loja} controlador={controlador} voz={voz} />);
-  return { loja, controlador, voz };
+  const conta = { entrar: vi.fn(), criarConta: vi.fn(), sair: vi.fn(), trocarModo: vi.fn() };
+  render(<App loja={loja} controlador={controlador} conta={conta} voz={voz} />);
+  return { loja, controlador, conta, voz };
 }
 
 test("app: cada estado.tela mostra a tela certa", () => {
   const { loja } = montar();
   expect(screen.getByText("Carregando…")).toBeTruthy();
+  act(() => loja.mudar({ tela: "conta" }));
+  expect(screen.getByRole("heading", { name: "Entrar" })).toBeTruthy();
   act(() => loja.mudar({ tela: "vagas" }));
   expect(screen.getByText("Escolha a vaga")).toBeTruthy();
   act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1" }));
@@ -102,5 +105,17 @@ test("VC-41/44: os botões da voz e a digitação passam pelo controlador de voz
   fireEvent.click(screen.getByRole("button", { name: "🎤 Falar" }));
   expect(voz.ouvirAgora).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Desligar voz" }));
+  expect(voz.desligar).toHaveBeenCalledTimes(1);
+});
+
+test("VC-53: entrar e sair passam pelo controlador da conta; sair também desliga a voz", () => {
+  const { loja, conta, voz } = montar({ tela: "conta" });
+  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@x.com" } });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo-da-ana" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  expect(conta.entrar).toHaveBeenCalledWith({ email: "ana@x.com", senha: "segredo-da-ana" });
+  act(() => loja.mudar({ tela: "vagas", nomeDaConta: "Ana" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+  expect(conta.sair).toHaveBeenCalledTimes(1);
   expect(voz.desligar).toHaveBeenCalledTimes(1);
 });

@@ -37,6 +37,30 @@ test("vagas: Começar fica desligado enquanto começa", () => {
   for (const b of screen.getAllByRole("button", { name: "Começar" })) expect(b.disabled).toBe(true);
 });
 
+test("VC-53: vagas: com uma entrevista em aberto, aparece o botão para voltar a ela", () => {
+  const aoContinuar = vi.fn();
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, sessionId: "x" })} aoComecar={nada} aoContinuar={aoContinuar} aoTrocarTema={nada} />);
+  fireEvent.click(screen.getByRole("button", { name: "Voltar para a minha entrevista" }));
+  expect(aoContinuar).toHaveBeenCalledTimes(1);
+  cleanup();
+  render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS })} aoComecar={nada} aoContinuar={aoContinuar} aoTrocarTema={nada} />);
+  expect(screen.queryByRole("button", { name: "Voltar para a minha entrevista" })).toBeNull();
+});
+
+test("VC-53: vagas e resultado têm o botão Sair, e o nome vira texto; na tela da nota sendo calculada ele não aparece", () => {
+  const aoSair = vi.fn();
+  const { container } = render(<VagasTela estado={estado({ tela: "vagas", vagas: VAGAS, nomeDaConta: HOSTIL })} aoComecar={nada} aoTrocarTema={nada} aoSair={aoSair} />);
+  expect(container.querySelector("img")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+  expect(aoSair).toHaveBeenCalledTimes(1);
+  cleanup();
+  render(<ResultadoTela estado={estado({ tela: "resultado" })} aoNova={nada} aoTrocarTema={nada} aoSair={aoSair} />);
+  expect(screen.getByRole("button", { name: "Sair" })).toBeTruthy();
+  cleanup();
+  render(<AvaliandoTela estado={estado({ tela: "avaliando" })} aoTrocarTema={nada} />);
+  expect(screen.queryByRole("button", { name: "Sair" })).toBeNull();
+});
+
 test("avaliando: mostra 'Calculando a sua nota…' e o aviso quando há erro", () => {
   render(<AvaliandoTela estado={estado({ tela: "avaliando", erro: "A nota está demorando." })} aoTrocarTema={nada} />);
   expect(screen.getByText("Calculando a sua nota…")).toBeTruthy();

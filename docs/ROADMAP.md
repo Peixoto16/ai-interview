@@ -39,14 +39,16 @@ Ao fim de cada fase, responda em voz alta os "Pare e responda" do capítulo.
 
 ## Ao subir para a web (já decidido que vem depois)
 
-Em etapas: **B** guardar e enxergar → **A** proteger a carteira → **C** publicar → **D** login, recrutador. A **voz** foi adiantada (abaixo).
+Em etapas: **B** guardar e enxergar → **A** proteger a carteira → **C** publicar → **D** recrutador. A **voz** foi adiantada (abaixo).
 
 - [x] **Etapa B (guardar e enxergar):** sessões no **Postgres** (Docker no PC, `DATABASE_URL`; sem ela, memória), mesmo contrato da memória com os mesmos testes (VC-36); apaga o que passou de 30 dias (VC-37); banco fora do ar vira 503 (VC-38); log JSON por pedido, turno, fim e erro, sem nada do candidato (VC-39); `npm run entrevistas` para o dono ler as entrevistas (VC-40); 11 sabotagens, todas vermelhas; revisor novo (achados: a tela podia ver "sem nota" logo depois da nota sair, banco travado prendia o pedido para sempre, rajada de entrevistas passava do limite de 1000: corrigidos, mais 3 sabotagens vermelhas); revisão do PR: queda do banco aparece no log, o log só conta o que foi salvo, a lupa limpa caracteres de controle (A26), mais 5 sabotagens vermelhas; o CI ganhou um Postgres e, lá, banco que não responde reprova (nunca pula), e conexão do banco que cai vai para o log, mais 2 sabotagens vermelhas; a nota do fim tenta gravar 3 vezes (a avaliação já foi paga) e pedido cortado aparece no log, mais 4 sabotagens vermelhas; gravar que não grava nenhuma linha vira erro, como na memória; id só em minúsculas no store (uma trava por sessão) e insistir na nota só até 5 s; ADR 0008 em rascunho; 465 testes
 - Tela: já está em React (Fase 8b). Avaliar o **Next.js** ao publicar (ADR novo): ele substituiria a casca do backend (`servidor.ts`, `router.ts`, `estaticos/`); harness, loop, store, policy e judge não mudam. Antes, medir se a hospedagem aguenta uma chamada de mais de um minuto.
 - Observabilidade, depois da etapa B: o log JSON num serviço da hospedagem, métricas (tempo, taxa de plano B, **custo por entrevista**) e alertas.
 - Privacidade antes de outras pessoas usarem: aviso na tela ("guardado por 30 dias"), apagar uma entrevista a pedido, backup do banco.
 - HTTPS, hospedagem, rate limit por pessoa e semáforo de chamadas ao Claude.
-- Login (hoje quem tem o link `#sessao=` vê a entrevista).
-- Tela do recrutador, com o **resumo da entrevista para o recrutador** (ficou fora da Fase 10 porque ainda não há onde mostrar); vem junto com o login.
-- [ ] **Voz no navegador** (VC-41 a VC-46, ADR 0009): em andamento.
+- Tela do recrutador, com o **resumo da entrevista para o recrutador** (ficou fora da Fase 10 porque ainda não há onde mostrar).
+- [x] **Etapa A (login e teto de gasto)** (VC-47 a VC-58, ADR 0010): conta com e-mail e senha (no lugar do convite), entrevista com dono, 3 por conta por dia, teto do dia com reserva antes de cada chamada, fila de 5; `npm run contas` e `npm run gastos`; prova no Edge com chave falsa; 37 sabotagens (2 passaram em branco, na montagem do servidor: ganharam teste); revisor novo (achados: servidor cheio contava como senha errada e servia para destravar e-mail travado, troca de senha não derrubava quem estava entrando, queda de rede depois do login tirava a pessoa da entrevista, texto antigo aparecia na pergunta nova: corrigidos); 649 testes. Falta: uma entrevista real para anotar o custo no ADR 0010.
+- Menores da revisão da etapa A, para antes de publicar: contato real no aviso do cadastro; rede ruim ao recarregar parece logout; clique em "Sair" logo depois de "Nova entrevista"; botão de criar conta religado cedo demais; foco no e-mail quando o login vence; apagar a conta no instante em que ela começa uma entrevista deixa essa entrevista até 30 dias; se o banco cair ao começar, a vez do dia pode não voltar.
+- **Etapa C (publicar)** precisa de: `Secure` no cookie, limite por endereço de internet no cadastro e na entrada, confirmação de e-mail.
+- [x] **Voz no navegador** (VC-41 a VC-46, ADR 0009): opcional, pelo navegador; falta testar no Edge e no celular.
 - Acerto dos nomes de pastas (português e inglês misturados).

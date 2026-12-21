@@ -8,7 +8,7 @@
 // Quem chama escolhe os campos; as regras de quais campos existem estão nos testes (test/log.test.ts).
 
 export type Valor = string | number | boolean | null;
-export type Evento = { evento: "pedido" | "turno" | "fim" | "erro" | "aviso" } & Record<string, Valor>;
+export type Evento = { evento: "pedido" | "turno" | "fim" | "gasto" | "erro" | "aviso" } & Record<string, Valor>;
 export type Registrar = (e: Evento) => void;
 
 const LIMITE_TEXTO = 200;
