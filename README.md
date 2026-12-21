@@ -52,6 +52,8 @@ npm run web:dev      # a tela com recarga automática enquanto você edita (com 
 npm run probe        # testa as suposições sobre a API do Claude e grava a evidência em evidencias/ (custa centavos)
 npm run banco:subir  # liga o Postgres no Docker (só no seu computador, porta 5433)
 npm run entrevistas  # lista as entrevistas guardadas no banco; com `-- <id>`, mostra uma por dentro
+npm run convites     # lista os convites; `-- criar "Ana" 3` cria um, `-- cancelar 2` cancela
+npm run gastos       # quanto o servidor gastou com o Claude nos últimos dias
 ```
 
 ### Guardar as entrevistas (Postgres no Docker)
@@ -66,19 +68,36 @@ As entrevistas ficam no banco por 30 dias sem uso e depois são apagadas. O serv
 
 No Windows (PowerShell), use `npm.cmd` no lugar de `npm`.
 
+### Convites e teto de gasto
+
+Cada entrevista gasta a sua chave do Claude, então o servidor só começa uma com **convite**:
+
+```powershell
+npm.cmd run convites -- criar "Ana" 3    # mostra um código que vale 3 entrevistas (aparece uma vez só)
+npm.cmd run convites                     # quem usou quanto
+npm.cmd run convites -- cancelar 2       # o convite 2 não começa mais nada
+npm.cmd run gastos                       # o gasto de hoje contra o teto, e dos últimos dias
+```
+
+- **Teto:** `TETO_DIARIO_USD` no `.env` (padrão: 1 dólar). No teto, ninguém começa entrevista nova e quem está no meio termina. No dobro, o servidor para de chamar o Claude: as perguntas viram a de reserva e a entrevista fica sem nota.
+- **Sem convite, só no seu computador:** ligue com `SEM_CONVITE=sim`. Sem banco e sem essa linha, o servidor não liga.
+- **Coloque também um limite mensal no painel da Anthropic.** Ele é a última trava: uma chamada que passa do prazo é repetida sozinha, e a primeira tentativa pode ser cobrada sem o nosso teto ver. `npm run entrevista`, `calibrar` e `probe` também não passam pelo teto.
+
 ### Testar a tela sem gastar nada (PowerShell)
 
 Com uma chave falsa e a IA apontada para um endereço que não existe, toda pergunta vira a pergunta de reserva (plano B). Dá para fazer a entrevista inteira no navegador sem custo:
 
 ```powershell
 npm.cmd run build
-$env:ANTHROPIC_API_KEY="falsa"; $env:ANTHROPIC_BASE_URL="http://127.0.0.1:9"; npm.cmd run servidor
+$env:ANTHROPIC_API_KEY="falsa"; $env:ANTHROPIC_BASE_URL="http://127.0.0.1:9"; $env:SEM_CONVITE="sim"; npm.cmd run servidor
 ```
+
+Essas chamadas falham sem custo, mas o servidor não tem como saber disso: ele anota o valor reservado no gasto do dia. Feche o terminal depois, para as variáveis falsas não valerem na próxima vez.
 
 ### Conversando com o servidor (PowerShell)
 
 ```powershell
-$s = Invoke-RestMethod -Method Post http://127.0.0.1:3000/sessoes -Body '{"vagaId":"backend"}'
+$s = Invoke-RestMethod -Method Post http://127.0.0.1:3000/sessoes -Body '{"vagaId":"backend","convite":"7K2P-X9QM-40RD"}'   # o convite é o seu
 $s.pergunta                                   # a 1a pergunta
 Invoke-RestMethod -Method Post "http://127.0.0.1:3000/sessoes/$($s.sessionId)/respostas" -Body '{"resposta":"Construí uma API de pagamentos..."}'
 Invoke-RestMethod "http://127.0.0.1:3000/sessoes/$($s.sessionId)"   # a pergunta da vez, ou o resultado no fim
@@ -86,12 +105,12 @@ Invoke-RestMethod "http://127.0.0.1:3000/sessoes/$($s.sessionId)"   # a pergunta
 
 | Rota | Corpo | Resposta |
 |---|---|---|
-| `GET /vagas` | — | `200 {vagas: [{id, titulo, descricao}]}` |
-| `POST /sessoes` | `{"vagaId": "backend"}` | `201 {sessionId, pergunta}` |
+| `GET /vagas` | — | `200 {vagas: [{id, titulo, descricao}], exigeConvite}` |
+| `POST /sessoes` | `{"vagaId": "backend", "convite": "..."}` (convite só quando é exigido) | `201 {sessionId, pergunta}` |
 | `POST /sessoes/<id>/respostas` | `{"resposta": "..."}` (até 4000 caracteres) | `200 {pergunta}` ou `200 {fim: true}` |
 | `GET /sessoes/<id>` | — | `{encerrada: false, pergunta}` ou `{encerrada: true, resultado: {finalScore, notas, revisaoHumana}}` |
 
-Erros: `400` pedido torto, `404` sessão ou rota que não existe, `409` entrevista encerrada ou resposta anterior ainda em andamento, `413` corpo acima de 16 KB, `503` servidor cheio. O corpo do erro é sempre `{"erro": "frase curta"}`.
+Erros: `400` pedido torto, `403` convite inválido ou esgotado, `404` sessão ou rota que não existe, `409` entrevista encerrada ou resposta anterior ainda em andamento, `413` corpo acima de 16 KB, `429` teto do dia, `503` servidor cheio. O corpo do erro é sempre `{"erro": "frase curta"}`.
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 

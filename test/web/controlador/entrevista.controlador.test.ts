@@ -6,7 +6,7 @@ import { criarControlador, MENSAGEM_JA_CHEGOU, MENSAGEM_DEMORANDO } from "../../
 import { criarLoja, ESTADO_INICIAL } from "../../../web/src/estado/loja.js";
 
 const ID = "3f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f";
-const VAGAS = { vagas: [{ id: "backend", titulo: "Engenharia Backend", descricao: "APIs" }] };
+const VAGAS = { vagas: [{ id: "backend", titulo: "Engenharia Backend", descricao: "APIs" }], exigeConvite: false };
 const RESULTADO = {
   finalScore: 78,
   notas: { technical_depth: 4, problem_solving: 4, communication: 3, role_fit: 5 },
@@ -338,4 +338,48 @@ test("VC-30: falha no envio e a conferência também falha: mantém o texto e o 
   assert.equal(e.pergunta, "Q1");
   assert.equal(e.erro, "Sem conexão com o servidor. Tente de novo.");
   assert.equal(e.enviando, false);
+});
+
+// ---- etapa A (VC-53): o convite na tela ----
+
+const COM_CONVITE = { status: 200, corpo: { ...VAGAS, exigeConvite: true } };
+const COMECOU = { status: 201, corpo: { sessionId: ID, pergunta: "Q1" } };
+
+test("VC-53: o convite digitado vai para a api; sem ele, a tela nem chama", async () => {
+  const m = montar({ listarVagas: [COM_CONVITE], comecar: [COMECOU] });
+  await m.ct.iniciar("", null, false);
+  assert.equal(m.loja.ler().exigeConvite, true);
+  await m.ct.comecar("backend");
+  assert.deepEqual(m.chamadas, ["listarVagas()"]);
+  m.ct.editarConvite("7k2p x9qm 40rd");
+  await m.ct.comecar("backend");
+  assert.equal(m.chamadas.at(-1), 'comecar("backend","7k2p x9qm 40rd")');
+  assert.equal(m.loja.ler().tela, "entrevista");
+});
+
+test("VC-53: depois de começar, o endereço só tem #sessao=, e o convite não foi para o navegador", async () => {
+  const m = montar({ listarVagas: [COM_CONVITE], comecar: [COMECOU] });
+  await m.ct.iniciar("", null, false);
+  m.ct.editarConvite("7K2P-X9QM-40RD");
+  await m.ct.comecar("backend");
+  assert.deepEqual(m.log, [`hash:#sessao=${ID}`]);
+});
+
+test("VC-53: sem o servidor exigir, o pedido vai sem convite, mesmo que haja texto guardado", async () => {
+  const m = montar({ listarVagas: [{ status: 200, corpo: VAGAS }], comecar: [COMECOU] });
+  await m.ct.iniciar("", null, false);
+  m.ct.editarConvite("sobrou");
+  await m.ct.comecar("backend");
+  assert.doesNotMatch(m.chamadas.at(-1)!, /sobrou/);
+});
+
+test("VC-53: recusa (403, 429) mostra a frase do servidor, e o que foi digitado fica para corrigir", async () => {
+  for (const [status, frase] of [[403, "convite inválido"], [403, "este convite já foi usado em todas as entrevistas dele"], [429, "as entrevistas de hoje acabaram, volte amanhã"]] as const) {
+    const m = montar({ listarVagas: [COM_CONVITE], comecar: [{ status, corpo: { erro: frase } }] });
+    await m.ct.iniciar("", null, false);
+    m.ct.editarConvite("7K2P");
+    await m.ct.comecar("backend");
+    const e = m.loja.ler();
+    assert.deepEqual([e.tela, e.erro, e.convite, e.enviando], ["vagas", frase, "7K2P", false]);
+  }
 });

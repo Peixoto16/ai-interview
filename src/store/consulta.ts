@@ -13,12 +13,15 @@ export interface ResumoSessao {
   encerrada: boolean;
   perguntas: number;
   nota: number | null;
+  convite: string | null; // o nome escrito no convite que começou a entrevista (VC-55)
 }
 
 
 export async function listarSessoes(pool: Pool, limite = 20): Promise<ResumoSessao[]> {
-  const r = await pool.query<{ id: string; vaga_id: string; atualizada_em: string; encerrada: boolean; perguntas: number; nota: number | null }>(
-    "SELECT id, vaga_id, atualizada_em, encerrada, perguntas, nota FROM sessoes ORDER BY atualizada_em DESC, id LIMIT $1",
+  const r = await pool.query<{ id: string; vaga_id: string; atualizada_em: string; encerrada: boolean; perguntas: number; nota: number | null; convite: string | null }>(
+    `SELECT s.id, s.vaga_id, s.atualizada_em, s.encerrada, s.perguntas, s.nota, c.nome AS convite
+       FROM sessoes s LEFT JOIN convites c ON c.id = s.convite_id
+      ORDER BY s.atualizada_em DESC, s.id LIMIT $1`,
     [limite],
   );
   return r.rows.map((l) => ({
@@ -28,6 +31,7 @@ export async function listarSessoes(pool: Pool, limite = 20): Promise<ResumoSess
     encerrada: l.encerrada,
     perguntas: l.perguntas,
     nota: l.nota,
+    convite: l.convite,
   }));
 }
 

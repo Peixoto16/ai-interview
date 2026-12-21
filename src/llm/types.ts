@@ -10,9 +10,16 @@ export interface LlmRequest {
   signal?: AbortSignal; // o "botão de desligar": quem chama aperta quando o prazo estoura (VC-14)
 }
 
+// Quantos tokens (pedaços de palavra) a chamada usou: é por eles que a Anthropic cobra (VC-51).
+export interface Uso {
+  entrada: number;
+  saida: number;
+}
+
 export interface LlmResposta {
   saida: unknown; // `unknown` de propósito: só passa a ter forma depois de conferido
   modelo: string; // o modelo que RESPONDEU (vem na resposta, não no pedido) (VC-17)
+  uso?: Uso; // ausente = não deu para saber (nunca inventar)
 }
 
 export type LlmCall = (req: LlmRequest) => Promise<LlmResposta>;
@@ -25,10 +32,12 @@ export type TipoFalha = "recusa" | "cortada" | "vazia" | "nao-json" | "outra";
 export class FalhaDaIA extends Error {
   readonly bruto: string;
   readonly tipo: TipoFalha;
-  constructor(motivo: string, bruto: string, tipo: TipoFalha = "outra") {
+  readonly uso?: Uso; // resposta que não serviu também é cobrada (VC-51)
+  constructor(motivo: string, bruto: string, tipo: TipoFalha = "outra", uso?: Uso) {
     super(motivo);
     this.name = "FalhaDaIA";
     this.bruto = bruto;
     this.tipo = tipo;
+    this.uso = uso;
   }
 }

@@ -4,6 +4,7 @@
 
 import { lerSessaoDoHash, hashDaSessao, lerVagas, lerComecou, lerPasso, lerSituacao } from "../dominio/sessao.js";
 import { podeEnviar } from "../dominio/resposta.js";
+import { podeComecar } from "../dominio/convite.js";
 import { resultadoNaTela } from "../dominio/resultado.js";
 import { mensagemDeErro, MENSAGEM_RESPOSTA_ESTRANHA } from "../dominio/erros.js";
 import { temaInicial, outroTema } from "../dominio/tema.js";
@@ -17,7 +18,7 @@ export const MENSAGEM_JA_CHEGOU = "Sua resposta anterior chegou. Esta é a próx
 /**
  * @typedef {{
  *   listarVagas(): Promise<RespostaDoServidor>,
- *   comecar(vagaId: string): Promise<RespostaDoServidor>,
+ *   comecar(vagaId: string, convite?: string): Promise<RespostaDoServidor>,
  *   responder(sessionId: string, resposta: string): Promise<RespostaDoServidor>,
  *   ver(sessionId: string): Promise<RespostaDoServidor>,
  * }} ApiDaEntrevista
@@ -49,7 +50,7 @@ export function criarControlador({ api, loja, navegador }) {
     const r = await api.listarVagas();
     if (r.status !== 200) return mudar({ tela: "vagas", erro: mensagemDeErro(r.status, r.corpo) });
     try {
-      mudar({ tela: "vagas", vagas: lerVagas(r.corpo) }); // mantém um aviso que já estava (ex.: sessão vencida)
+      mudar({ tela: "vagas", ...lerVagas(r.corpo) }); // mantém um aviso que já estava (ex.: sessão vencida)
     } catch {
       mudar({ tela: "vagas", erro: MENSAGEM_RESPOSTA_ESTRANHA });
     }
@@ -57,9 +58,10 @@ export function criarControlador({ api, loja, navegador }) {
 
   /** @param {string} vagaId */
   async function comecar(vagaId) {
-    if (ler().enviando) return;
+    const { exigeConvite, convite } = ler();
+    if (!podeComecar(ler())) return;
     mudar({ enviando: true });
-    const r = await api.comecar(vagaId);
+    const r = await api.comecar(vagaId, exigeConvite ? convite : undefined);
     if (r.status !== 201) return mudar({ enviando: false, erro: mensagemDeErro(r.status, r.corpo) });
     let comecou;
     try {
@@ -77,6 +79,11 @@ export function criarControlador({ api, loja, navegador }) {
       pergunta: comecou.pergunta,
       erro: null,
     });
+  }
+
+  /** @param {string} texto */
+  function editarConvite(texto) {
+    mudar({ convite: texto });
   }
 
   /** @param {string} texto */
@@ -213,5 +220,5 @@ export function criarControlador({ api, loja, navegador }) {
     await ver();
   }
 
-  return { iniciar, carregarVagas, comecar, editar, enviar, ver, novaEntrevista, trocarTema };
+  return { iniciar, carregarVagas, comecar, editarConvite, editar, enviar, ver, novaEntrevista, trocarTema };
 }

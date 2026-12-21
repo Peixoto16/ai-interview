@@ -26,7 +26,7 @@ async function abrir(esquema: string): Promise<Pool | undefined> {
   pool.on("error", () => {}); // conexão parada que cai: não derruba o processo de teste
   try {
     await pool.query(`CREATE SCHEMA IF NOT EXISTS ${esquema}`);
-    await pool.query("DROP TABLE IF EXISTS sessoes");
+    await pool.query("DROP TABLE IF EXISTS sessoes, convites, gastos");
     await prepararBanco(pool);
     return pool;
   } catch {

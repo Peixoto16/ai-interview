@@ -48,5 +48,6 @@ Em etapas: **B** guardar e enxergar → **A** proteger a carteira → **C** publ
 - HTTPS, hospedagem, rate limit por pessoa e semáforo de chamadas ao Claude.
 - Login (hoje quem tem o link `#sessao=` vê a entrevista).
 - Tela do recrutador, com o **resumo da entrevista para o recrutador** (ficou fora da Fase 10 porque ainda não há onde mostrar); vem junto com o login.
-- [ ] **Voz no navegador** (VC-41 a VC-46, ADR 0009): em andamento.
+- [ ] **Etapa A (proteger a carteira)** (VC-47 a VC-55, ADR 0010): em andamento.
+- [x] **Voz no navegador** (VC-41 a VC-46, ADR 0009): opcional, pelo navegador; falta testar no Edge e no celular.
 - Acerto dos nomes de pastas (português e inglês misturados).

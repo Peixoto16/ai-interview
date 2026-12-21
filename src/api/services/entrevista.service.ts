@@ -1,5 +1,5 @@
 // SERVICE: o "chefe de cozinha". Organiza o trabalho de cada pedido da entrevista:
-//   começar → cria a sessão no store com a 1a pergunta da vaga;
+//   começar → confere o teto do dia e o convite (etapa A) e cria a sessão com a 1a pergunta da vaga;
 //   responder → trava a sessão, dá UM passo do laço (o mesmo do terminal), salva, avalia no fim, solta;
 //   ver → devolve a pergunta da vez ou o resultado visível.
 //
@@ -16,7 +16,12 @@ import type { SessaoGravada } from "../../loop/entrevista.ts";
 import { LotadoError, BancoIndisponivel } from "../../store/sessoes.ts";
 import { JUDGE_PROMPT_VERSION } from "../../judge/context.ts";
 import type { SessionStore } from "../../store/sessoes.ts";
-import { SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida, ServicoIndisponivel } from "../models/erros.ts";
+import type { Portaria } from "../../store/convites.ts";
+import type { Orcamento } from "../../gasto/orcamento.ts";
+import {
+  SessaoNaoEncontrada, EntrevistaEncerrada, SessaoOcupada, ServidorCheio, VagaDesconhecida, ServicoIndisponivel,
+  ConviteInvalido, ConviteEsgotado, LimiteDoDia,
+} from "../models/erros.ts";
 import { resultadoVisivel } from "../models/respostas.ts";
 import { semRegistro, eventoDeErro } from "../../log/registro.ts";
 import type { Registrar } from "../../log/registro.ts";
@@ -28,6 +33,9 @@ export interface DepsDoServico {
   call: LlmCall;
   config: InterviewConfig;
   model: string;
+  // Etapa A. As duas são OBRIGATÓRIAS, sem padrão: esquecer uma delas abriria a porta sem ninguém notar.
+  portaria: Portaria | null; // null = convite não é exigido (só no computador do dono, VC-47)
+  orcamento: Pick<Orcamento, "podeComecar" | "contarEntrevista">;
   timeoutMs?: number;
   // O que fazer quando a entrevista acaba (a avaliação). Padrão: sem nota.
   aoEncerrar?: (s: SessaoEmAndamento, id: string) => Promise<SessaoGravada>;
@@ -41,13 +49,16 @@ export interface DepsDoServico {
 
 export interface ServicoDeEntrevista {
   listarVagas(): VagaVisivel[];
-  comecar(vagaId: string): Promise<ComecouDto>;
+  exigeConvite(): boolean;
+  comecar(vagaId: string, convite?: string): Promise<ComecouDto>;
   responder(id: string, resposta: string): Promise<PassoDto>;
   ver(id: string): Promise<SituacaoDto>;
 }
 
 export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevista {
-  const { store } = deps;
+  const { store, portaria, orcamento } = deps;
+  if (portaria === undefined) throw new Error("falta a portaria (use null para não exigir convite)");
+  if (!orcamento) throw new Error("falta o orçamento");
   const aoEncerrar = deps.aoEncerrar ?? (async (s: SessaoEmAndamento) => registroDa(s));
   const registrar = deps.registrar ?? semRegistro;
 
@@ -133,7 +144,28 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
     }
   }
 
+  // Etapa A: um acerto de contas que falha (contar, devolver) vira uma linha no log, nunca um erro para o
+  // candidato: o que ele pediu já deu certo, ou já tem o erro que importa.
+  async function semAtrapalhar(onde: string, fazer: () => Promise<void>): Promise<void> {
+    try {
+      await fazer();
+    } catch (e) {
+      registrar(eventoDeErro(onde, e));
+    }
+  }
+
+  // VC-47/48: confere e desconta o convite. Devolve o número dele (undefined = não é exigido).
+  async function passarPelaPortaria(convite: string | undefined): Promise<number | undefined> {
+    if (portaria === null) return undefined;
+    if (convite === undefined || convite.trim() === "") throw new ConviteInvalido();
+    const uso = await portaria.usar(convite);
+    if (uso.ok) return uso.conviteId;
+    throw uso.motivo === "esgotado" ? new ConviteEsgotado() : new ConviteInvalido();
+  }
+
   const servico: ServicoDeEntrevista = {
+    exigeConvite: () => portaria !== null,
+
     // A lista para a tela: só o que o candidato precisa para escolher (VC-26).
     listarVagas() {
       return [...deps.vagas]
@@ -141,13 +173,19 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
-    async comecar(vagaId) {
+    // A ordem importa: o convite só é descontado depois de tudo que pode recusar sem ele.
+    async comecar(vagaId, convite) {
       const vaga = deps.vagas.get(vagaId); // Map: "__proto__" não acha nada
       if (!vaga) throw new VagaDesconhecida();
+      if (!(await orcamento.podeComecar())) throw new LimiteDoDia();
+      const conviteId = await passarPelaPortaria(convite);
       try {
-        const sessionId = await store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model));
+        const sessionId = await store.criar(vagaId, comecarSessao(vaga, deps.config, deps.model), conviteId);
+        await semAtrapalhar("gasto", () => orcamento.contarEntrevista());
         return { sessionId, pergunta: vaga.openingQuestion };
       } catch (e) {
+        // A sessão não nasceu: o uso volta para a pessoa (VC-48).
+        if (portaria !== null && conviteId !== undefined) await semAtrapalhar("convite", () => portaria.devolver(conviteId));
         if (e instanceof LotadoError) throw new ServidorCheio();
         throw e;
       }
@@ -198,7 +236,8 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
 
   return {
     listarVagas: servico.listarVagas,
-    comecar: (vagaId) => semBancoCaido(() => servico.comecar(vagaId)),
+    exigeConvite: servico.exigeConvite,
+    comecar: (vagaId, convite) => semBancoCaido(() => servico.comecar(vagaId, convite)),
     responder: (id, resposta) => semBancoCaido(() => servico.responder(id, resposta)),
     ver: (id) => semBancoCaido(() => servico.ver(id)),
   };

@@ -12,7 +12,7 @@ import { ResultadoTela } from "./telas/resultado.tela.jsx";
  * @param {{
  *   loja: { ler(): import("./estado/loja.js").Estado, assinar(fn: () => void): () => void },
  *   controlador: {
- *     comecar(id: string): unknown, editar(texto: string): void, enviar(): unknown,
+ *     comecar(id: string): unknown, editarConvite(texto: string): void, editar(texto: string): void, enviar(): unknown,
  *     novaEntrevista(): unknown, trocarTema(): void,
  *   },
  *   voz: {
@@ -41,6 +41,7 @@ export function App({ loja, controlador, voz }) {
       <VagasTela
         estado={estado}
         aoComecar={(id) => void controlador.comecar(id)}
+        aoEditarConvite={(texto) => controlador.editarConvite(texto)}
         aoTrocarTema={aoTrocarTema}
         acoesDaVoz={acoesDaVoz}
       />

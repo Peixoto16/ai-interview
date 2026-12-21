@@ -88,6 +88,17 @@
   resize: vertical;
 }
 
+/* código do convite (uma linha só) */
+.convite { display: block; margin: 0 0 16px; }
+.convite__rotulo { display: block; font-weight: 600; margin-bottom: 6px; }
+.convite__campo {
+  min-height: 0;
+  max-width: 260px;
+  resize: none;
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+
 /* aviso (erro, revisão humana) */
 .aviso {
   background: var(--alerta-fundo);

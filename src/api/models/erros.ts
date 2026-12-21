@@ -44,3 +44,22 @@ export class ServidorCheio extends ErroDaEntrevista {
     super("servidor cheio, tente de novo mais tarde");
   }
 }
+
+// Etapa A. Inexistente e cancelado dão a MESMA frase: quem testa códigos não descobre qual já existiu (VC-48).
+export class ConviteInvalido extends ErroDaEntrevista {
+  constructor() {
+    super("convite inválido");
+  }
+}
+
+export class ConviteEsgotado extends ErroDaEntrevista {
+  constructor() {
+    super("este convite já foi usado em todas as entrevistas dele");
+  }
+}
+
+export class LimiteDoDia extends ErroDaEntrevista {
+  constructor() {
+    super("as entrevistas de hoje acabaram, volte amanhã");
+  }
+}

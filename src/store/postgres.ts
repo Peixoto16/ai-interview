@@ -22,6 +22,7 @@ import type { SessionStore, SessaoGuardada } from "./sessoes.ts";
 import { eventoDeErro } from "../log/registro.ts";
 import type { Registrar } from "../log/registro.ts";
 
+// `convite_id` entra por ALTER porque o banco de quem já usava a etapa B tem a tabela sem ela (VC-55).
 const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS sessoes (
   id uuid PRIMARY KEY,
@@ -34,7 +35,22 @@ CREATE TABLE IF NOT EXISTS sessoes (
   criada_em bigint NOT NULL,
   atualizada_em bigint NOT NULL
 );
-CREATE INDEX IF NOT EXISTS sessoes_atualizada_em ON sessoes (atualizada_em);`;
+CREATE INDEX IF NOT EXISTS sessoes_atualizada_em ON sessoes (atualizada_em);
+CREATE TABLE IF NOT EXISTS gastos (
+  dia date PRIMARY KEY,
+  micro bigint NOT NULL DEFAULT 0,
+  entrevistas integer NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS convites (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  impressao text NOT NULL UNIQUE,
+  nome text NOT NULL,
+  limite integer NOT NULL,
+  usadas integer NOT NULL DEFAULT 0,
+  cancelado boolean NOT NULL DEFAULT false,
+  criado_em bigint NOT NULL
+);
+ALTER TABLE sessoes ADD COLUMN IF NOT EXISTS convite_id integer;`;
 
 // VC-37: sem uso há mais de 30 dias, a sessão sai do banco de vez.
 export const RETENCAO_MS = 30 * 24 * 60 * 60_000;
@@ -78,6 +94,7 @@ interface Linha {
   registro: string;
   encerrada: boolean;
   atualizada_em: string; // bigint chega como texto
+  convite_id: number | null;
 }
 
 export function storePostgres(
@@ -104,7 +121,7 @@ export function storePostgres(
   async function buscar(id: string): Promise<Linha | undefined> {
     if (!UUID.test(id)) return undefined; // não é um id nosso: nem pergunta ao banco
     const r = await consultar<Linha>(
-      "SELECT vaga_id, sessao, registro, encerrada, atualizada_em FROM sessoes WHERE id = $1",
+      "SELECT vaga_id, sessao, registro, encerrada, atualizada_em, convite_id FROM sessoes WHERE id = $1",
       [id],
     );
     return r.rows[0];
@@ -123,7 +140,7 @@ export function storePostgres(
   let filaDeCriar: Promise<unknown> = Promise.resolve();
 
   const store: StoreDoBanco = {
-    async criar(vagaId, sessao) {
+    async criar(vagaId, sessao, conviteId) {
       const t = agora();
       const r = await consultar<{ n: string }>(
         `SELECT count(*) AS n FROM sessoes
@@ -134,9 +151,9 @@ export function storePostgres(
       if (Number(r.rows[0].n) >= limite) throw new LotadoError();
       const id = gerarId();
       const ins = await consultar(
-        `INSERT INTO sessoes (id, vaga_id, sessao, registro, encerrada, perguntas, nota, criada_em, atualizada_em)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) ON CONFLICT (id) DO NOTHING RETURNING id`,
-        [id, vagaId, ...colunas(sessao, registroDa(sessao)), t],
+        `INSERT INTO sessoes (id, vaga_id, sessao, registro, encerrada, perguntas, nota, criada_em, atualizada_em, convite_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9) ON CONFLICT (id) DO NOTHING RETURNING id`,
+        [id, vagaId, ...colunas(sessao, registroDa(sessao)), t, conviteId ?? null],
       );
       if (ins.rowCount === 0) throw new Error(`id repetido: ${id}`); // nunca sobrescreve outra sessão
       return id;
@@ -145,7 +162,7 @@ export function storePostgres(
     async ler(id) {
       const l = await buscar(id);
       if (!viva(id, l)) return undefined;
-      const g: SessaoGuardada = { id, vagaId: l!.vaga_id, sessao: JSON.parse(l!.sessao), registro: JSON.parse(l!.registro) };
+      const g: SessaoGuardada = { id, vagaId: l!.vaga_id, sessao: JSON.parse(l!.sessao), registro: JSON.parse(l!.registro), ...(l!.convite_id === null ? {} : { conviteId: l!.convite_id }) };
       return congelar(g);
     },
 
@@ -187,8 +204,8 @@ export function storePostgres(
   };
 
   const criarAgora = store.criar;
-  store.criar = (vagaId, sessao) => {
-    const vez = filaDeCriar.then(() => criarAgora(vagaId, sessao));
+  store.criar = (vagaId, sessao, conviteId) => {
+    const vez = filaDeCriar.then(() => criarAgora(vagaId, sessao, conviteId));
     filaDeCriar = vez.catch(() => {});
     return vez;
   };

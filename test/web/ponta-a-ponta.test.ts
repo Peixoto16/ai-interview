@@ -11,7 +11,7 @@ import { carregarTela } from "../../src/api/estaticos/tela.ts";
 import { criarApi } from "../../src/api/app.ts";
 import { storeNaMemoria } from "../../src/store/sessoes.ts";
 import { DEFAULT_CONFIG } from "../../src/harness/config.ts";
-import { vaga, resposta, claudeBom } from "../apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre, portariaFalsa } from "../apoio.ts";
 
 const CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -24,6 +24,8 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
     call: claudeBom(),
     config: DEFAULT_CONFIG,
     model: "fake",
+    portaria: portariaFalsa({ ok: true, conviteId: 1 }),
+    orcamento: orcamentoLivre,
     aoErro: () => {},
   });
   assert.ok(existsSync("web/dist/index.html"), "falta o build da tela: rode npm run build");
@@ -65,7 +67,7 @@ test("VC-28: ponta a ponta pela tela de verdade, sem a chave em nada que sai do 
     // 3. Uma entrevista inteira pelas rotas.
     const vagas = JSON.parse((await pegar("/vagas")).texto);
     assert.deepEqual(vagas.vagas.map((v: { id: string }) => v.id), ["backend"]);
-    const comecou = JSON.parse((await pegar("/sessoes", { method: "POST", body: JSON.stringify({ vagaId: "backend" }) })).texto);
+    const comecou = JSON.parse((await pegar("/sessoes", { method: "POST", body: JSON.stringify({ vagaId: "backend", convite: "7K2P-X9QM-40RD" }) })).texto);
     let fim = false;
     for (let i = 0; i < 20 && !fim; i++) {
       const passo = await pegar(`/sessoes/${comecou.sessionId}/respostas`, { method: "POST", body: JSON.stringify({ resposta: resposta(i) }) });

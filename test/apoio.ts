@@ -2,6 +2,7 @@
 // Não é arquivo de teste (não termina em .test.ts): só é importado por eles.
 import type { LlmCall, LlmRequest } from "../src/llm/types.ts";
 import type { Vaga } from "../src/policy/context.ts";
+import type { Portaria, UsoDoConvite } from "../src/store/convites.ts";
 
 export const vaga: Vaga = {
   titulo: "Engenharia Backend",
@@ -37,4 +38,19 @@ export function claudeBom(): LlmCall & { pedidos: LlmRequest[] } {
     };
   };
   return Object.assign(call, { pedidos });
+}
+
+// Etapa A: um orçamento que nunca acaba, para os testes que não são sobre dinheiro.
+export const orcamentoLivre = { podeComecar: async () => true, contarEntrevista: async () => {} };
+
+// Uma portaria que responde sempre o mesmo e anota quem bateu na porta.
+export function portariaFalsa(resultado: UsoDoConvite): Portaria & { usados: string[]; devolvidos: number[] } {
+  const usados: string[] = [];
+  const devolvidos: number[] = [];
+  return {
+    usados,
+    devolvidos,
+    usar: async (codigo) => (usados.push(codigo), resultado),
+    devolver: async (id) => void devolvidos.push(id),
+  };
 }

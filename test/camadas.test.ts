@@ -13,13 +13,14 @@ import { registroDa, comecarSessao } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import { DIMENSIONS } from "../src/harness/types.ts";
 import type { LlmCall } from "../src/llm/types.ts";
-import { vaga, resposta, claudeBom } from "./apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre } from "./apoio.ts";
 
 // ---- models: o formato do que entra ----
 
-test("models: lerComecar aceita só {vagaId: texto}", () => {
+test("models: lerComecar aceita só {vagaId: texto}, com convite opcional", () => {
   assert.deepEqual(lerComecar('{"vagaId":"backend"}'), { ok: true, dado: { vagaId: "backend" } });
-  for (const ruim of ["{x", "[]", "null", "", '{"vagaId":5}', "{}", '{"vagaId":"b","sessionId":"x"}']) {
+  assert.deepEqual(lerComecar('{"vagaId":"backend","convite":"7K2P"}'), { ok: true, dado: { vagaId: "backend", convite: "7K2P" } });
+  for (const ruim of ["{x", "[]", "null", "", '{"vagaId":5}', "{}", '{"convite":"7K2P"}', '{"vagaId":"b","sessionId":"x"}']) {
     assert.equal(lerComecar(ruim).ok, false, ruim);
   }
 });
@@ -52,7 +53,7 @@ test("models: se faltar a nota de alguma das 4 áreas, notas = null e vai para r
 // ---- service: o "como" da entrevista, sem HTTP ----
 
 function deps(extra: Partial<DepsDoServico> = {}): DepsDoServico {
-  return { store: storeNaMemoria(), vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", ...extra };
+  return { store: storeNaMemoria(), vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", portaria: null, orcamento: orcamentoLivre, ...extra };
 }
 
 test("service: começar, responder e ver (sem nenhum status HTTP)", async () => {

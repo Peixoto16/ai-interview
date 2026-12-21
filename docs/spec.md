@@ -81,6 +81,17 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-45 SE o microfone falhar (negado ou ausente), ENTÃO a tela DEVE mostrar um aviso curto, manter o texto e deixar digitar. SE a escuta encerrar sozinha ou a rede cair, ENTÃO a tela DEVE manter o que foi dito e voltar a ouvir, no máximo 5 vezes seguidas sem texto novo; depois disso, avisar. Depois de uma queda de rede, a resposta só PODE ser enviada sozinha se chegar fala nova (a pessoa pode ter falado sem ser ouvida), e a tela DEVE explicar isso.
 - VC-46 A tela DEVE avisar, antes de ligar a voz, que o navegador pode mandar o áudio para a empresa dele. O áudio NÃO DEVE ser gravado nem mandado para o nosso servidor. Só `web/src/voz/` usa a Web Speech API, e só `main.jsx` importa `voz/`.
 
+### Ao subir para a web, etapa A: proteger a carteira (ADR 0010)
+- VC-47 O sistema SÓ DEVE começar uma entrevista com um convite válido, que não foi cancelado e ainda tem usos. Quem confere é o servidor, nunca a tela. O código NÃO DEVE ser guardado (só a impressão SHA-256) nem aparecer em log, endereço, resposta ou erro. Só com `SEM_CONVITE=sim` (uso no próprio computador) o convite não é pedido. SE não houver `DATABASE_URL` nem `SEM_CONVITE=sim`, ENTÃO o servidor NÃO DEVE ligar.
+- VC-48 O uso do convite DEVE ser descontado em uma operação só: com 1 uso restante e vários pedidos juntos, só um começa. SE a sessão não puder ser criada depois do desconto, ENTÃO o uso DEVE ser devolvido. Convite inexistente e cancelado DEVEM dar a mesma mensagem. Cancelar um convite NÃO DEVE interromper uma entrevista em andamento.
+- VC-49 `npm run convites` DEVE criar um convite (nome e número de entrevistas, de 1 a 50), listar e cancelar. O código aparece uma única vez, ao criar.
+- VC-50 QUANDO o gasto do dia (America/Sao_Paulo) chegar ao teto (`TETO_DIARIO_USD`, padrão 1), o sistema DEVE recusar entrevistas novas, sem descontar o convite, e deixar terminar as que estão em andamento.
+- VC-51 Antes de cada chamada ao Claude, o servidor DEVE reservar o pior custo possível dela; SE o gasto do dia mais a reserva passar de 2 vezes o teto, ENTÃO a chamada NÃO DEVE ser feita e vale o plano B (na avaliação: sem nota, revisão humana). Depois da resposta, a reserva DEVE virar o custo real do `usage`. SE não der para saber o custo (prazo, conexão cortada), ENTÃO a reserva DEVE ficar como gasto. SE o modelo não tiver preço cadastrado ou o teto for inválido, ENTÃO o servidor NÃO DEVE ligar.
+- VC-52 No máximo 5 chamadas ao Claude ao mesmo tempo; as outras DEVEM esperar a vez dentro do prazo que já têm. Quem desiste na fila NÃO DEVE chamar nem gastar.
+- VC-53 A tela DEVE pedir o convite quando o servidor disser que ele é exigido, e mostrar a recusa em uma frase. O convite NÃO DEVE ir para o endereço nem ser salvo no navegador.
+- VC-54 O servidor DEVE registrar o gasto de cada chamada (tokens, micro-dólares e total do dia), e `npm run gastos` DEVE mostrar os últimos 7 dias com uso: total, entrevistas começadas e a média por entrevista.
+- VC-55 A entrevista DEVE guardar qual convite a começou, e `npm run entrevistas` DEVE mostrar o nome dele. O nome NÃO DEVE chegar à IA, à tela do candidato nem ao log.
+
 ## Task breakdown
 Fase 1 tipos + spec do harness → 2 follow-up/portão/nota/plano B → 3 detector + replay → 4 evals + golden set
 → 5 policy e judge (LLM) → 6 segurança/ferramentas → 7 rotas + loop → 8 tela → 9 ADR/probe.

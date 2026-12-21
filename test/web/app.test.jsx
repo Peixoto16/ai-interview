@@ -20,6 +20,7 @@ function montar(mudancas = {}) {
     enviar: vi.fn(),
     novaEntrevista: vi.fn(),
     editar: vi.fn((texto) => loja.mudar({ rascunho: texto })),
+    editarConvite: vi.fn((texto) => loja.mudar({ convite: texto })),
     trocarTema: vi.fn(() => loja.mudar({ tema: loja.ler().tema === "claro" ? "escuro" : "claro" })),
   };
   // A voz falsa repassa o que o controlador de voz de verdade repassaria com a voz parada.
@@ -74,6 +75,8 @@ test("app: digitar não troca o campo de lugar (o cursor fica)", () => {
 
 test("app: os botões chamam as ações do controlador", () => {
   const { loja, controlador } = montar({ tela: "vagas", vagas: [{ id: "backend", titulo: "Backend", descricao: "APIs" }] });
+  fireEvent.change(screen.getByLabelText("Código do convite"), { target: { value: "7K2P" } });
+  expect(controlador.editarConvite).toHaveBeenCalledWith("7K2P");
   fireEvent.click(screen.getByRole("button", { name: "Começar" }));
   expect(controlador.comecar).toHaveBeenCalledWith("backend");
   act(() => loja.mudar({ tela: "entrevista", pergunta: "Q1", rascunho: "minha resposta" }));

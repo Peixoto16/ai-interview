@@ -9,7 +9,7 @@ import type { ResumoSessao } from "../store/consulta.ts";
 // tela, mudar o título ou esconder linhas no terminal) e os de inverter a direção do texto. Fica a
 // quebra de linha e o tab. Só na hora de mostrar: o que está guardado não muda (o replay precisa dele).
 const CONTROLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
-const limpar = (t: string) => t.replace(CONTROLE, "");
+export const limpar = (t: string) => t.replace(CONTROLE, "");
 
 function rotulo(t: { source: "ai" | "fallback"; followUpVerified: boolean }): string {
   if (t.source === "fallback") return "plano B";
@@ -46,6 +46,7 @@ export function descreverLista(l: ResumoSessao[]): string[] {
   return l.map(
     (s) =>
       `${s.id}  ${s.vagaId}  ${data(s.atualizadaEm)}  ${s.perguntas} perguntas  ` +
-      (s.encerrada ? `nota ${s.nota ?? "—"}` : "em andamento"),
+      (s.encerrada ? `nota ${s.nota ?? "—"}` : "em andamento") +
+      (s.convite === null ? "" : `  convite: ${limpar(s.convite)}`),
   );
 }

@@ -5,6 +5,8 @@
  * @typedef {{
  *   tela: "carregando" | "vagas" | "entrevista" | "avaliando" | "resultado",
  *   vagas: { id: string, titulo: string, descricao: string }[],
+ *   exigeConvite: boolean,
+ *   convite: string,
  *   vagaTitulo: string | null,
  *   sessionId: string | null,
  *   pergunta: string | null,
@@ -38,6 +40,8 @@ function congelar(o) {
 export const ESTADO_INICIAL = congelar({
   tela: "carregando",
   vagas: [],
+  exigeConvite: true, // até o servidor dizer que não (VC-53)
+  convite: "", // só na memória da página: nunca no endereço nem salvo no navegador
   vagaTitulo: null,
   sessionId: null,
   pergunta: null,

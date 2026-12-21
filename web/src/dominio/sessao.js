@@ -39,18 +39,19 @@ export function ehIdDeSessao(id) {
 }
 
 /**
- * Corpo do GET /vagas.
+ * Corpo do GET /vagas. Só um `false` escrito pelo servidor dispensa o convite (VC-53).
  * @param {unknown} corpo
- * @returns {VagaVisivel[]}
+ * @returns {{ vagas: VagaVisivel[], exigeConvite: boolean }}
  */
 export function lerVagas(corpo) {
   if (!ehObjeto(corpo) || !Array.isArray(corpo.vagas)) throw new Error("lista de vagas fora do formato");
-  return corpo.vagas.map((v) => {
+  const vagas = corpo.vagas.map((v) => {
     if (!ehObjeto(v) || !ehTexto(v.id) || !ehTexto(v.titulo) || typeof v.descricao !== "string") {
       throw new Error("vaga fora do formato");
     }
     return { id: v.id, titulo: v.titulo, descricao: v.descricao };
   });
+  return { vagas, exigeConvite: corpo.exigeConvite !== false };
 }
 
 /**

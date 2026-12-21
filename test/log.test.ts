@@ -13,7 +13,7 @@ import type { SessionStore } from "../src/store/sessoes.ts";
 import { registroDa } from "../src/loop/passo.ts";
 import { DEFAULT_CONFIG } from "../src/harness/config.ts";
 import type { LlmCall, LlmRequest } from "../src/llm/types.ts";
-import { vaga, resposta, claudeBom } from "./apoio.ts";
+import { vaga, resposta, claudeBom, orcamentoLivre } from "./apoio.ts";
 
 // Junta as linhas escritas, como se fosse o terminal.
 function capturar() {
@@ -54,6 +54,8 @@ async function servidorDeTeste(extra: { call?: LlmCall; store?: SessionStore; ao
     call: extra.call ?? claudeBom(),
     config: DEFAULT_CONFIG,
     model: "fake",
+    portaria: null,
+    orcamento: orcamentoLivre,
     registrar: cap.registrar,
     ...(extra.aoEncerrar ? { aoEncerrar: extra.aoEncerrar } : {}),
   });
@@ -177,7 +179,7 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
   const base = storeNaMemoria();
   let caido = false;
   const store: SessionStore = { ...base, salvar: async (...a) => { if (caido) throw bancoCaiu(); return base.salvar(...a); } };
-  const sv = criarServicoDeEntrevista({ store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar });
+  const sv = criarServicoDeEntrevista({ store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", portaria: null, orcamento: orcamentoLivre, registrar });
   const { sessionId } = await sv.comecar("backend");
   caido = true;
   await assert.rejects(sv.responder(sessionId, resposta(0)), ServicoIndisponivel);
@@ -191,7 +193,7 @@ test("VC-38/VC-39: o banco cai durante uma resposta → 503 E uma linha de erro 
 // O fim com nota é a parte cara (a avaliação é paga): se o banco piscar ao gravar a nota, insiste.
 function servicoComNota(store: SessionStore, registrar: ReturnType<typeof capturar>["registrar"], extra: { agoraMs?: () => number } = {}) {
   return criarServicoDeEntrevista({
-    store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", registrar,
+    store, vagas: new Map([["backend", vaga]]), call: claudeBom(), config: DEFAULT_CONFIG, model: "fake", portaria: null, orcamento: orcamentoLivre, registrar,
     esperasSalvarMs: [1, 1], ...extra,
     aoEncerrar: async (s) => { const r = registroDa(s); return { ...r, result: { ...r.result, finalScore: 77 } }; },
   });
