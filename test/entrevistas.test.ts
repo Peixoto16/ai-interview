@@ -115,3 +115,12 @@ test("VC-40: caracteres de controle (do candidato ou da IA) não chegam ao termi
   assert.ok(texto.includes("linha 1\n"), "a quebra de linha da resposta continua");
   assert.ok(texto.includes("escondido"), "o texto em volta continua");
 });
+
+test("VC-40/VC-59: a lupa marca a pergunta de troca como \"troca de assunto\"", async () => {
+  const cava: LlmCall = async () => ({ saida: { nextQuestion: "Sobre filas e reprocessamento, como funcionava o limite de tentativas?", done: false }, modelo: "fake" });
+  let s = comecarSessao({ ...vaga, switchQuestions: ["Fale do time."] }, DEFAULT_CONFIG, "fake");
+  for (let i = 0; i < 4; i++) s = await darPasso(s, "Usei filas com reprocessamento e um limite de tentativas", cava);
+  const texto = descreverSessao({ id: "abc", vagaId: "backend", sessao: s, registro: registroDa(s) }).join("\n");
+  assert.match(texto, /^P4 \[troca de assunto\] Fale do time\.$/m);
+  assert.match(texto, /trocas de assunto: 1/);
+});

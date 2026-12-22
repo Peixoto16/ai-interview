@@ -83,7 +83,11 @@ export async function darPasso(
 // A sessão no formato gravado (o mesmo de sempre: o replay e o avaliador leem isto).
 export function registroDa(s: SessaoEmAndamento): SessaoGravada {
   return {
-    job: { openingQuestion: s.vaga.openingQuestion, fallbackQuestion: s.vaga.fallbackQuestion },
+    job: {
+      openingQuestion: s.vaga.openingQuestion,
+      fallbackQuestion: s.vaga.fallbackQuestion,
+      ...(s.vaga.switchQuestions ? { switchQuestions: [...s.vaga.switchQuestions] } : {}), // VC-59: o replay refaz as trocas
+    },
     config: s.config,
     turns: [...s.turns],
     dimensionScores: null, // a nota chega no fim (o avaliador)

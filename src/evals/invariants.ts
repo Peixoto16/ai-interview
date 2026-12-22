@@ -38,6 +38,9 @@ export function structureProblems(s: InterviewState, c: InterviewConfig): string
   if (todas.some((q) => q.source === "fallback" && q.followUpVerified)) {
     problemas.push("pergunta reserva marcada como follow-up");
   }
+  if (todas.some((q) => q.source === "switch" && q.followUpVerified)) {
+    problemas.push("pergunta de troca de assunto marcada como follow-up"); // VC-59
+  }
 
   // fim da entrevista
   // (um estado vindo de arquivo salvo pode trazer qualquer coisa: só existem estes 3 motivos)

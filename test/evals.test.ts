@@ -158,6 +158,7 @@ test("evals: structureProblems pega cada estado impossível pela regra certa", (
     ["follow-ups não batem com as marcadas", { ...valido(), verifiedFollowUps: 1 }, "diferente das perguntas marcadas"],
     ["1ª pergunta como follow-up", trocarTurno(0, { followUpVerified: true }), "a 1ª pergunta"],
     ["pergunta reserva como follow-up", trocarTurno(1, { source: "fallback" }), "pergunta reserva marcada como follow-up"],
+    ["troca de assunto como follow-up (VC-59)", trocarTurno(1, { source: "switch" }), "pergunta de troca de assunto marcada como follow-up"],
     ["pergunta reserva sem motivo", trocarTurno(2, { source: "fallback" }), "sem motivo registrado"],
     [
       "acabou mas tem pergunta no ar",

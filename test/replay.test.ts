@@ -135,3 +135,24 @@ test("VC-06/VC-11: sessão gravada com config inválida não é reaproveitada", 
   rec.config = { ...C, maxQuestions: 3 };
   assert.throws(() => replay(rec));
 });
+
+// ---- VC-59: a troca de assunto também é refeita pelo replay ----
+
+test("VC-11/VC-59: sessão gravada sem switchQuestions dá o mesmo resultado de antes", () => {
+  const r = replay(gravar());
+  assert.equal(r.ok, true);
+  assert.equal(r.recomputed.verifiedFollowUps, 2);
+});
+
+test("VC-11/VC-59: sessão com trocas → o replay refaz as mesmas trocas", () => {
+  const job = { ...VAGA, switchQuestions: ["Conte sobre trabalho em equipe"] };
+  const jogadas = [1, 2, 3, 4].map((i) => ({
+    answer: `Trabalhei com tema${i} e assunto${i}`,
+    proposal: { nextQuestion: `Como funcionava tema${i} com assunto${i}?`, done: false },
+  }));
+  const state = runSession(job, C, jogadas);
+  assert.equal(state.switchesUsed, 1);
+  const registro: SessionRecord = { job, config: C, turns: jogadas, dimensionScores: null, result: summarize(state, null, C) };
+  assert.equal(replay(JSON.parse(JSON.stringify(registro))).ok, true);
+  assert.equal(replay({ ...registro, job: VAGA }).ok, false, "sem as trocas, o resultado seria outro");
+});

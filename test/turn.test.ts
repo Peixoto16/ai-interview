@@ -122,3 +122,67 @@ test("VC-01/VC-04/VC-07: IA MENTINDO em todo turno NÃO fecha a entrevista: só 
   assert.equal(s.incomplete, true);
   assert.equal(s.questionCount, C.maxQuestions);
 });
+
+// ---- VC-59: no máximo 2 aprofundamentos seguidos ----
+
+const COM_TROCAS = { ...VAGA, switchQuestions: ["T1 equipe", "T2 desenho"] };
+const resp = (i: number) => `Trabalhei com tema${i} e assunto${i} no projeto`;
+const cava = (i: number) => ({ nextQuestion: `Como funcionava tema${i} com assunto${i}?`, done: false }); // aprofunda a resposta i
+const nova = (i: number) => ({ nextQuestion: `Pergunta diferente numero ${i}?`, done: false });
+const fontes = (s: ReturnType<typeof startInterview>) => [...s.turns, ...(s.current ? [s.current] : [])].slice(1).map((t) => t.source);
+
+test("VC-59: IA cavando em todo turno → nunca 3 aprofundamentos seguidos; as trocas entram em ordem", () => {
+  let s = startInterview(COM_TROCAS);
+  for (let i = 1; i <= 6; i++) s = applyTurn(s, cava(i), resp(i), C);
+  assert.deepEqual(fontes(s), ["ai", "ai", "switch", "ai", "ai", "switch"]);
+  const perguntas = [...s.turns.map((t) => t.question), s.current!.question];
+  assert.equal(perguntas[3], "T1 equipe");
+  assert.equal(perguntas[6], "T2 desenho");
+  assert.deepEqual(s.fallbackLog, []);
+  assert.equal(s.switchesUsed, 2);
+  assert.equal(s.verifiedFollowUps, 4);
+  assert.equal(s.questionCount, 7, "a troca é uma pergunta como as outras");
+});
+
+test("VC-59: acabaram as trocas → usa a pergunta de reserva (como troca, não como plano B)", () => {
+  let s = startInterview({ ...VAGA, switchQuestions: ["T1 equipe"] });
+  for (let i = 1; i <= 6; i++) s = applyTurn(s, cava(i), resp(i), C);
+  assert.equal(s.current!.question, VAGA.fallbackQuestion);
+  assert.equal(s.current!.source, "switch");
+  assert.deepEqual(s.fallbackLog, []);
+});
+
+test("VC-07/VC-59: a pergunta de troca nunca conta como aprofundamento, mesmo repetindo palavras da resposta", () => {
+  let s = startInterview({ ...VAGA, switchQuestions: ["Como funcionava tema3 com assunto3?"] });
+  for (let i = 1; i <= 3; i++) s = applyTurn(s, cava(i), resp(i), C);
+  assert.deepEqual([s.current!.source, s.current!.followUpVerified, s.verifiedFollowUps], ["switch", false, 2]);
+});
+
+test("VC-59: plano B no meio zera a sequência", () => {
+  let s = startInterview(COM_TROCAS);
+  const propostas = [cava(1), "quebrada", cava(3), cava(4)];
+  propostas.forEach((p, i) => (s = applyTurn(s, p, resp(i + 1), C)));
+  assert.deepEqual(fontes(s), ["ai", "fallback", "ai", "ai"]);
+});
+
+test("VC-59: sem switchQuestions, tudo igual a antes", () => {
+  let s = startInterview(VAGA);
+  for (let i = 1; i <= 5; i++) s = applyTurn(s, cava(i), resp(i), C);
+  assert.deepEqual(fontes(s), ["ai", "ai", "ai", "ai", "ai"]);
+  assert.equal(s.verifiedFollowUps, 5);
+});
+
+test("VC-59: placar gravado antes da regra (sem os campos novos) continua funcionando", () => {
+  const { switchQuestions: _a, switchesUsed: _b, ...antigo } = startInterview(COM_TROCAS);
+  let s = antigo as ReturnType<typeof startInterview>;
+  for (let i = 1; i <= 4; i++) s = applyTurn(s, cava(i), resp(i), C);
+  assert.deepEqual(fontes(s), ["ai", "ai", "ai", "ai"]);
+});
+
+test("VC-02/VC-59: o portão decide antes da troca", () => {
+  let s = startInterview(COM_TROCAS);
+  for (let i = 1; i <= 3; i++) s = applyTurn(s, nova(i), resp(i), C);
+  for (let i = 4; i <= 5; i++) s = applyTurn(s, cava(i), resp(i), C);
+  s = applyTurn(s, { ...cava(6), done: true }, resp(6), C);
+  assert.deepEqual([s.done, s.endReason, s.switchesUsed], [true, "gate", 0]);
+});
