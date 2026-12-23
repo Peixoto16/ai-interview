@@ -93,9 +93,10 @@ test("VC-15: o texto do candidato chega intacto (P&D continua P&D); só < e > s�
 
 // ---- VC-18: a vaga vem de arquivo, então é dado de fora e é conferida ----
 
-const VAGA_OK = { titulo: "Backend", descricao: "APIs", openingQuestion: "Conte um projeto.", fallbackQuestion: "Como testa?" };
+const VAGA_OK = { titulo: "Backend", descricao: "APIs", openingQuestion: "Conte um projeto.", fallbackQuestion: "Como testa?", switchQuestions: ["Fale do time.", "Desenhe um sistema."] };
 
-test("VC-18: vaga completa passa e volta só com os 4 campos", () => {
+// Mudou com a VC-59 (requisito novo, aprovado pelo dono): a vaga tem 5 campos.
+test("VC-18: vaga completa passa e volta com os 5 campos", () => {
   assert.deepEqual(parseVaga(JSON.parse(JSON.stringify(VAGA_OK))), VAGA_OK);
 });
 
@@ -110,7 +111,31 @@ test("VC-18: vaga errada é recusada com erro apontando o campo", () => {
     ["campo vazio", { ...VAGA_OK, titulo: "   " }, /titulo/],
     ["número no lugar de texto", { ...VAGA_OK, descricao: 42 }, /descricao/],
     ["campo a mais", { ...VAGA_OK, sessionId: "abc" }, /sessionId/],
-    ["__proto__", JSON.parse('{"__proto__":{"x":1},"titulo":"a","descricao":"b","openingQuestion":"c","fallbackQuestion":"d"}'), /__proto__/],
+    ["__proto__", JSON.parse('{"__proto__":{"x":1},"titulo":"a","descricao":"b","openingQuestion":"c","fallbackQuestion":"d","switchQuestions":["e"]}'), /__proto__/],
   ];
   for (const [nome, raw, erro] of casos) assert.throws(() => parseVaga(raw), erro, nome);
+});
+
+test("VC-18/VC-59: switchQuestions faltando ou torta → erro apontando o campo", () => {
+  const sem = { ...VAGA_OK } as Record<string, unknown>;
+  delete sem.switchQuestions;
+  const tortas: unknown[] = [undefined, "Fale do time.", [], Array(7).fill("x"), ["ok", "  "], ["x".repeat(301)], ["ok", 5], [null], { 0: "x" }];
+  assert.throws(() => parseVaga(sem), /switchQuestions/);
+  for (const v of tortas) assert.throws(() => parseVaga({ ...VAGA_OK, switchQuestions: v }), /switchQuestions/, JSON.stringify(v));
+  assert.equal(parseVaga({ ...VAGA_OK, switchQuestions: Array(6).fill("x".repeat(300)) }).switchQuestions!.length, 6, "6 de 300 cabem");
+});
+
+test("VC-18: o arquivo de verdade (vagas/backend.json) passa e tem perguntas de troca", async () => {
+  const { readFileSync } = await import("node:fs");
+  const v = parseVaga(JSON.parse(readFileSync("vagas/backend.json", "utf8")));
+  assert.ok(v.switchQuestions!.length >= 1);
+});
+
+test("VC-15/VC-59: o pedido v3 tem as regras de assunto e de nível", () => {
+  const { system } = buildInterviewerRequest(VAGA_OK, []);
+  for (const trecho of ["Faça só 2 perguntas seguidas sobre o mesmo assunto", "não sabe", "nível da vaga", "conhecimento técnico", "resolve problemas", "trabalha em equipe", "combina com esta vaga"]) {
+    assert.ok(system.includes(trecho), trecho);
+  }
+  assert.ok(!system.includes("2 ou 3"), "a regra antiga saiu");
+  assert.equal(PROMPT_VERSION, "entrevistador-v3");
 });

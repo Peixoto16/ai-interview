@@ -6,9 +6,11 @@ import { detectInjection } from "./injection.ts";
 
 // Começa a entrevista: a 1a pergunta já está no ar.
 // VC-05: ela conta como pergunta, mas nunca como follow-up (não há resposta anterior).
-export function startInterview(job: { openingQuestion: string; fallbackQuestion: string }): InterviewState {
+export function startInterview(job: { openingQuestion: string; fallbackQuestion: string; switchQuestions?: readonly string[] }): InterviewState {
   return {
     fallbackQuestion: job.fallbackQuestion,
+    switchQuestions: [...(job.switchQuestions ?? [])],
+    switchesUsed: 0,
     turns: [],
     current: { question: job.openingQuestion, followUpVerified: false, source: "ai" },
     questionCount: 1,
@@ -20,6 +22,9 @@ export function startInterview(job: { openingQuestion: string; fallbackQuestion:
     flags: [],
   };
 }
+
+// VC-59: quantos aprofundamentos seguidos o código aceita. O próximo vira troca de assunto.
+export const MAX_APROFUNDAMENTOS_SEGUIDOS = 2;
 
 // UM TURNO DA ENTREVISTA.
 // Entra: placar atual + proposta da IA (qualquer coisa) + resposta da pessoa.
@@ -61,6 +66,25 @@ export function applyTurn(
   //    A pergunta reserva é fixa (o candidato pode conhecê-la), então NUNCA conta como follow-up.
   //    Turno com bandeira também não conta (ameaça A2): o candidato pode ter "pedido" a pergunta.
   const isFollowUp = parsed.ok && suspeitas.length === 0 && verifyFollowUp(nextQuestion, answer);
+
+  // 5. TROCA DE ASSUNTO (VC-59): seria o 3º aprofundamento seguido? O código barra e põe no lugar a
+  //    próxima pergunta de troca da vaga (acabaram: a reserva). Ela é fixa, então nunca conta como
+  //    aprofundamento, e não é falha da IA: não entra no fallbackLog.
+  const trocas = state.switchQuestions ?? [];
+  const usadas = state.switchesUsed ?? 0;
+  const seguidos = turns.slice(-MAX_APROFUNDAMENTOS_SEGUIDOS).filter((t) => t.followUpVerified).length;
+  if (isFollowUp && trocas.length > 0 && seguidos === MAX_APROFUNDAMENTOS_SEGUIDOS) {
+    return {
+      ...state,
+      turns,
+      current: { question: trocas[usadas] ?? state.fallbackQuestion, followUpVerified: false, source: "switch" },
+      questionCount: state.questionCount + 1,
+      switchesUsed: usadas + 1,
+      fallbackLog,
+      flags,
+    };
+  }
+
   const current: OpenQuestion = {
     question: nextQuestion,
     followUpVerified: isFollowUp,

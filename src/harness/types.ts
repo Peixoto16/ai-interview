@@ -46,19 +46,23 @@ export interface Proposal {
   done: boolean; // a OPINIÃO da IA: "acho que podemos acabar"
 }
 
+// De onde veio a pergunta: da IA, do plano B (a IA falhou) ou da troca de assunto (VC-59: o código barrou
+// o 3º aprofundamento seguido).
+export type QuestionSource = "ai" | "fallback" | "switch";
+
 // Uma pergunta feita, com a resposta da pessoa.
 export interface Turn {
   question: string;
   answer: string;
   followUpVerified: boolean; // decidido pelo CÓDIGO, não pela IA
-  source: "ai" | "fallback"; // veio da IA ou do plano B?
+  source: QuestionSource;
 }
 
 // A pergunta que está "no ar", esperando a pessoa responder.
 export interface OpenQuestion {
   question: string;
   followUpVerified: boolean;
-  source: "ai" | "fallback";
+  source: QuestionSource;
 }
 
 // VC-08: o ALARME. Marca em qual turno a resposta do candidato parecia tentar mandar na IA,
@@ -71,6 +75,10 @@ export interface InjectionFlag {
 // O PLACAR COMPLETO da entrevista. Cada turno gera um placar novo.
 export interface InterviewState {
   fallbackQuestion: string; // pergunta reserva da vaga (plano B)
+  // VC-59: perguntas de troca de assunto da vaga, e quantas já foram usadas. Placar gravado antes da
+  // regra não tem estes campos: aí a regra fica desligada (o replay antigo continua batendo).
+  switchQuestions?: string[];
+  switchesUsed?: number;
   turns: Turn[]; // histórico: perguntas já respondidas
   current: OpenQuestion | null; // pergunta esperando resposta (null se acabou)
   questionCount: number; // perguntas feitas

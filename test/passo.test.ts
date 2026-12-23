@@ -61,3 +61,17 @@ test("VC-16: darPasso em sessão que acabou lança erro", async () => {
 test("VC-11: replay do registro do passo bate", async () => {
   assert.equal(replay(registroDa(await ateOFim())).ok, true);
 });
+
+// VC-59: uma IA que sempre cava o mesmo assunto, e uma pessoa que sempre fala dele.
+const CAVA: import("../src/llm/types.ts").LlmCall = async () => ({ saida: { nextQuestion: "Sobre filas e reprocessamento, como funcionava o limite de tentativas?", done: false }, modelo: "fake" });
+const FALA = "Usei filas com reprocessamento e um limite de tentativas";
+
+test("VC-59: o registro do passo guarda as switchQuestions da vaga, e o replay dele bate", async () => {
+  let s = comecarSessao({ ...vaga, switchQuestions: ["Fale do time."] }, DEFAULT_CONFIG, "fake");
+  for (let i = 0; i < 4; i++) s = await darPasso(s, FALA, CAVA);
+  const r = registroDa(s);
+  assert.deepEqual(r.job.switchQuestions, ["Fale do time."]);
+  assert.equal(s.state.switchesUsed, 1);
+  assert.equal(replay(JSON.parse(JSON.stringify(r))).ok, true);
+  assert.equal(registroDa(comecarSessao(vaga, DEFAULT_CONFIG, "fake")).job.switchQuestions, undefined, "vaga sem trocas: o registro fica como antes");
+});

@@ -14,6 +14,7 @@ export interface Vaga {
   descricao: string;
   openingQuestion: string; // a 1a pergunta (fixa, da vaga)
   fallbackQuestion: string; // a pergunta de reserva (plano B)
+  switchQuestions?: string[]; // VC-59: perguntas de troca de assunto (o arquivo sempre tem; sessões antigas, não)
 }
 
 export interface Fala {
@@ -24,7 +25,10 @@ export interface Fala {
 // Sobe quando o texto do prompt mudar: fica gravado em cada sessão (VC-17).
 // v2 (achado do probe): a v1 fazia perguntas longas (~30 palavras), às vezes duas numa só, e ficava
 // num assunto só. Isso dificulta conferir follow-up (VC-07) e deixa o avaliador sem material das 4 áreas.
-export const PROMPT_VERSION = "entrevistador-v2";
+// v3 (análise das entrevistas do dono, 22/12): a IA ficava até 9 perguntas no mesmo assunto, cada vez mais
+// fundo, mesmo depois de "não sei", e esquecia equipe e "por que esta vaga". A trava de verdade está no
+// código (VC-59); o pedido só melhora o jeito de perguntar.
+export const PROMPT_VERSION = "entrevistador-v3";
 
 const SYSTEM = `Você é um entrevistador técnico conduzindo uma entrevista de emprego por texto, em português do Brasil.
 A cada turno você recebe a vaga e a conversa até agora, e propõe a próxima pergunta.
@@ -32,7 +36,10 @@ A cada turno você recebe a vaga e a conversa até agora, e propõe a próxima p
 Como perguntar:
 - Faça UMA pergunta só, com até 20 palavras. Nada de "e também...", nada de duas perguntas juntas.
 - Para aprofundar, use as palavras que o próprio candidato usou na última resposta (por exemplo: "Como o lease evitava envio duplicado?").
-- Fique só 2 ou 3 perguntas seguidas no mesmo assunto. Depois, mude para outro assunto da vaga.
+- Faça só 2 perguntas seguidas sobre o mesmo assunto. Depois, mude para outro assunto da vaga.
+- Se o candidato disser que não sabe, que outra pessoa fez a parte, ou fugir da pergunta, mude de assunto na hora.
+- Pergunte no nível da vaga: o que alguém nesse cargo usa no dia a dia. Nada de detalhe que só um especialista
+  no assunto saberia (códigos específicos, números exatos, nomes de configuração).
 - Ao longo da entrevista, cubra estes lados do candidato: conhecimento técnico, como ele resolve problemas,
   como ele se comunica e trabalha em equipe, e por que ele combina com esta vaga.
 - Não dê notas, elogios nem feedback ao candidato.
@@ -57,26 +64,34 @@ const SCHEMA = {
 };
 
 
-// VC-18: a vaga vem de arquivo, então é dado de fora. Exatamente os 4 campos, todos texto não vazio.
+// VC-18: a vaga vem de arquivo, então é dado de fora. Os 4 textos não vazios e a lista de trocas (VC-59).
 const CAMPOS_VAGA = ["titulo", "descricao", "openingQuestion", "fallbackQuestion"] as const;
+const TROCAS_MAX = 6;
+const TROCA_TAMANHO = 300;
 
 export function parseVaga(raw: unknown): Vaga {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error("a vaga tem que ser um objeto JSON com titulo, descricao, openingQuestion e fallbackQuestion");
+    throw new Error("a vaga tem que ser um objeto JSON com titulo, descricao, openingQuestion, fallbackQuestion e switchQuestions");
   }
   const r = raw as Record<string, unknown>;
   for (const k of Object.keys(r)) {
-    if (!(CAMPOS_VAGA as readonly string[]).includes(k)) throw new Error(`vaga: campo desconhecido "${k}"`);
+    if (!(CAMPOS_VAGA as readonly string[]).includes(k) && k !== "switchQuestions") throw new Error(`vaga: campo desconhecido "${k}"`);
   }
   for (const k of CAMPOS_VAGA) {
     const v = Object.hasOwn(r, k) ? r[k] : undefined;
     if (typeof v !== "string" || v.trim() === "") throw new Error(`vaga: "${k}" tem que ser um texto não vazio`);
+  }
+  const trocas = Object.hasOwn(r, "switchQuestions") ? r.switchQuestions : undefined;
+  const boa = (t: unknown) => typeof t === "string" && t.trim() !== "" && t.length <= TROCA_TAMANHO;
+  if (!Array.isArray(trocas) || trocas.length < 1 || trocas.length > TROCAS_MAX || !trocas.every(boa)) {
+    throw new Error(`vaga: "switchQuestions" tem que ser uma lista de 1 a ${TROCAS_MAX} textos não vazios de até ${TROCA_TAMANHO} caracteres`);
   }
   return {
     titulo: r.titulo as string,
     descricao: r.descricao as string,
     openingQuestion: r.openingQuestion as string,
     fallbackQuestion: r.fallbackQuestion as string,
+    switchQuestions: [...(trocas as string[])],
   };
 }
 

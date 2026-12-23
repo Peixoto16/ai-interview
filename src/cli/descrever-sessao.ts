@@ -4,6 +4,7 @@
 
 import type { SessaoGuardada } from "../store/sessoes.ts";
 import type { ResumoSessao } from "../store/consulta.ts";
+import type { QuestionSource } from "../harness/types.ts";
 
 // Texto do candidato e da IA é dado não confiável: tira os caracteres de controle (que podem apagar a
 // tela, mudar o título ou esconder linhas no terminal) e os de inverter a direção do texto. Fica a
@@ -11,8 +12,9 @@ import type { ResumoSessao } from "../store/consulta.ts";
 const CONTROLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
 export const limpar = (t: string) => t.replace(CONTROLE, "");
 
-function rotulo(t: { source: "ai" | "fallback"; followUpVerified: boolean }): string {
+function rotulo(t: { source: QuestionSource; followUpVerified: boolean }): string {
   if (t.source === "fallback") return "plano B";
+  if (t.source === "switch") return "troca de assunto"; // VC-59: o código barrou o 3º aprofundamento seguido
   return t.followUpVerified ? "aprofundamento verificado" : "nova";
 }
 
@@ -28,7 +30,7 @@ export function descreverSessao(g: SessaoGuardada): string[] {
     linhas.push(`P${state.turns.length + 1} [aguardando resposta] ${state.current.question}`);
   }
   linhas.push("");
-  linhas.push(`Plano B: ${state.fallbackLog.length}x · aprofundamentos verificados: ${state.verifiedFollowUps} · bandeiras: ${r.result.flags.length}`);
+  linhas.push(`Plano B: ${state.fallbackLog.length}x · aprofundamentos verificados: ${state.verifiedFollowUps} · trocas de assunto: ${state.switchesUsed ?? 0} · bandeiras: ${r.result.flags.length}`);
   linhas.push(`Nota final: ${r.result.finalScore ?? "sem nota"}`);
   if (r.result.finalScore === null && r.meta.avaliacao?.motivo) linhas.push(`   Por quê: ${r.meta.avaliacao.motivo}`);
   if (Array.isArray(r.dimensionScores)) {

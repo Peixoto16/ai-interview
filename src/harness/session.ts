@@ -12,6 +12,7 @@ import { finalScore } from "./score.ts";
 export interface Job {
   openingQuestion: string;
   fallbackQuestion: string;
+  switchQuestions?: string[]; // VC-59; sessões gravadas antes da regra não têm
 }
 
 // Uma jogada gravada: o que a IA propôs (como veio, mesmo que quebrado) e o que o candidato respondeu.
