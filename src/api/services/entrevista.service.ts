@@ -113,20 +113,27 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
   const esperas = deps.esperasSalvarMs ?? [200, 1000];
   const agoraMs = deps.agoraMs ?? (() => performance.now());
   const PRAZO_INSISTIR_MS = 5_000;
-  async function salvarComInsistencia(id: string, s: SessaoEmAndamento, r: SessaoGravada): Promise<boolean> {
+  // Tenta de novo quando o banco pisca (BancoIndisponivel); desistiu, lança o último erro. Serve para a nota
+  // (abaixo) e para devolver a vez do dia (etapa C, 5.7): os dois são coisas que não podem se perder numa piscada.
+  async function insistir(fazer: () => Promise<void>): Promise<void> {
     const inicio = agoraMs();
     for (let tentativa = 0; ; tentativa++) {
       try {
-        await store.salvar(id, s, r);
-        return true;
+        return await fazer();
       } catch (e) {
-        if (!(e instanceof BancoIndisponivel)) throw e;
-        if (tentativa >= esperas.length || agoraMs() - inicio >= PRAZO_INSISTIR_MS) {
-          registrar(eventoDeErro("banco", e));
-          return false;
-        }
+        if (!(e instanceof BancoIndisponivel) || tentativa >= esperas.length || agoraMs() - inicio >= PRAZO_INSISTIR_MS) throw e;
         await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
       }
+    }
+  }
+  async function salvarComInsistencia(id: string, s: SessaoEmAndamento, r: SessaoGravada): Promise<boolean> {
+    try {
+      await insistir(() => store.salvar(id, s, r));
+      return true;
+    } catch (e) {
+      if (!(e instanceof BancoIndisponivel)) throw e;
+      registrar(eventoDeErro("banco", e));
+      return false;
     }
   }
 
@@ -181,7 +188,7 @@ export function criarServicoDeEntrevista(deps: DepsDoServico): ServicoDeEntrevis
         return { sessionId, pergunta: vaga.openingQuestion };
       } catch (e) {
         // A sessão não nasceu: a vez volta para a pessoa (VC-58).
-        await semAtrapalhar("vez-da-conta", () => contas.devolverVez(contaId, dia));
+        await semAtrapalhar("vez-da-conta", () => insistir(() => contas.devolverVez(contaId, dia)));
         if (e instanceof LotadoError) throw new ServidorCheio();
         throw e;
       }

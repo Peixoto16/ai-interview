@@ -527,3 +527,14 @@ test("VC-55: nome, e-mail e número da conta não vão para a IA nem para o regi
   }
   assert.ok(call.pedidos.length > 0);
 });
+
+test("VC-58 (5.7): o banco piscou ao devolver a vez → tenta de novo, a vez volta e nada de erro no log", async () => {
+  const eventos: Record<string, unknown>[] = [];
+  let tentativas = 0;
+  const contas = contasAnotadas({ devolverVez: async () => { if (++tentativas === 1) throw new BancoIndisponivel(); } });
+  const { pedir } = montar({ contas, store: storeNaMemoria({ limite: 0 }), registrar: (e) => eventos.push(e), esperasSalvarMs: [1, 1] });
+  const r = await pedir("POST", "/sessoes", { vagaId: "backend" });
+  assert.match(r.corpo.erro as string, /cheio/);
+  assert.equal(tentativas, 2);
+  assert.deepEqual(eventos.filter((e) => e.evento === "erro"), []);
+});

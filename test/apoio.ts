@@ -56,7 +56,7 @@ export function contasComGente() {
   const contas = contasNaMemoria(); // na memória cada chamada já aconteceu quando volta: não precisa esperar
   void contas.criar("Ana Prado", "ana@exemplo.com", "hash");
   void contas.criar("Bia Souza", "bia@exemplo.com", "hash");
-  void contas.abrirEntrada(1, impressaoDoToken(TOKEN_DA_ANA), Infinity);
-  void contas.abrirEntrada(2, impressaoDoToken(TOKEN_DA_BIA), Infinity);
+  void contas.abrirEntrada(1, impressaoDoToken(TOKEN_DA_ANA), Infinity, "hash");
+  void contas.abrirEntrada(2, impressaoDoToken(TOKEN_DA_BIA), Infinity, "hash");
   return contas;
 }

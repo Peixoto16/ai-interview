@@ -1,0 +1,20 @@
+# Como o Render monta e liga o AI Interview (etapa C, ADR 0011). Vai para o GitHub: NADA de segredo aqui.
+# A chave da Anthropic e a URL do banco (Neon) são coladas no painel do Render (sync: false).
+services:
+  - type: web
+    name: ai-interview
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run servidor
+    healthCheckPath: /vagas
+    envVars:
+      - key: PUBLICADO
+        value: "sim"
+      - key: TETO_DIARIO_USD
+        value: "1"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false

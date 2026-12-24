@@ -86,3 +86,22 @@ test("VC-53: trocar entre Entrar e Criar conta apaga o aviso antigo", () => {
   m.ct.trocarModo();
   assert.equal(m.loja.ler().modoDaConta, "entrar");
 });
+
+test("VC-53 (5.4): depois do 201, o botão segue desligado até a tela trocar (um 2º clique não manda outro cadastro)", async () => {
+  const loja = criarLoja({ ...ESTADO_INICIAL, tela: "conta" });
+  let pedidos = 0;
+  let enviandoDurante: boolean | undefined;
+  const dados = { nome: "Ana", email: "ana@x.com", senha: SENHA };
+  const ct = criarControladorDaConta({
+    api: { entrar: async () => ({ status: 500, corpo: null }), criar: async () => (pedidos++, { status: 201, corpo: { nome: "Ana" } }), sair: async () => ({ status: 200, corpo: {} }) },
+    loja,
+    navegador: { limparHash: () => {} },
+    continuar: async () => {
+      if (enviandoDurante !== undefined) return;
+      enviandoDurante = loja.ler().enviando;
+      await ct.criarConta(dados); // o 2º clique (um só), enquanto a tela ainda troca
+    },
+  });
+  await ct.criarConta(dados);
+  assert.deepEqual([enviandoDurante, pedidos, loja.ler().enviando], [true, 1, false]);
+});

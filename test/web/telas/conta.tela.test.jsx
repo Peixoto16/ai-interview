@@ -51,3 +51,11 @@ test("VC-53: o aviso de erro aparece, o e-mail digitado fica ao trocar de modo, 
   expect(screen.getByRole("button", { name: "Criar conta" }).disabled).toBe(true);
   expect(screen.getByRole("button", { name: "Já tenho conta" })).toBeTruthy();
 });
+
+test("VC-53 (5.5): ao abrir a tela de entrar (ou quando o login vence), o foco já está no e-mail; ao criar, no nome", () => {
+  render(tela({ erro: "Sua entrada venceu. Entre de novo para continuar de onde parou." }));
+  expect(document.activeElement).toBe(screen.getByLabelText("E-mail"));
+  cleanup();
+  render(tela({ modoDaConta: "criar" }));
+  expect(document.activeElement).toBe(screen.getByLabelText("Nome"));
+});

@@ -27,3 +27,19 @@ export function interpretarContas(args: string[]): ComandoDeContas {
   if ((acao === "nova-senha" || acao === "apagar") && e.ok && sobra.length === 0) return { acao, email: e.valor };
   return { acao: "ajuda" };
 }
+
+export interface Publicacao {
+  host: "127.0.0.1" | "0.0.0.0"; // onde o servidor escuta
+  cookieSeguro: boolean; // o cookie só viaja em HTTPS
+  endereco: "socket" | "cloudflare"; // de onde vem o endereço da pessoa (para o limite, VC-61)
+}
+
+// VC-60 (etapa C): a chave de publicar. Sem ela, nada muda: só o próprio computador alcança o servidor.
+// Com `sim`, a internet alcança, o cookie exige HTTPS e o endereço da pessoa vem do CF-Connecting-IP, que a
+// Cloudflare (na frente do Render) escreve; o X-Forwarded-For o Render só completa, então dá para forjar.
+// Falhar fechado: `SIM`, `true`, `1` ou espaço sobrando são erro, porque um engano aqui abre ou fecha a porta.
+export function lerPublicacao(env: { PUBLICADO?: string }): Publicacao {
+  if (env.PUBLICADO === undefined) return { host: "127.0.0.1", cookieSeguro: false, endereco: "socket" };
+  if (env.PUBLICADO === "sim") return { host: "0.0.0.0", cookieSeguro: true, endereco: "cloudflare" };
+  throw new Error("PUBLICADO inválido: escreva PUBLICADO=sim para publicar na internet, ou não escreva nada para usar só neste computador");
+}

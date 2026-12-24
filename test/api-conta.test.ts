@@ -24,6 +24,16 @@ function montar(extra: Partial<DepsDaApi> = {}) {
 }
 const par = (r: Resposta) => r.cookie!.split(";")[0]; // "ai_interview=<token>", o que o navegador devolve
 
+test("VC-60: publicado, criar conta e entrar devolvem o cookie com Secure; sair também apaga com Secure", async () => {
+  const pedir = montar({ cookieSeguro: true });
+  const criou = await pedir("POST", "/contas", ANA);
+  assert.match(criou.cookie!, /^ai_interview=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Secure; Max-Age=604800$/);
+  const entrou = await pedir("POST", "/entrar", { email: ANA.email, senha: ANA.senha });
+  assert.match(entrou.cookie!, /; Secure; Max-Age=604800$/);
+  const saiu = await pedir("POST", "/sair", "", par(entrou));
+  assert.equal(saiu.cookie, "ai_interview=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0");
+});
+
 test("VC-47/VC-56: criar conta já entra; sair encerra no servidor, mesmo que alguém tenha guardado o cookie", async () => {
   const pedir = montar();
   assert.equal((await pedir("GET", "/conta")).status, 401);

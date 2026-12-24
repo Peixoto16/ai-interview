@@ -2,7 +2,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { lerTetoMicro, interpretarContas } from "../src/cli/ajustes.ts";
+import { lerTetoMicro, interpretarContas, lerPublicacao } from "../src/cli/ajustes.ts";
 import { descreverContas, descreverGastos } from "../src/cli/descrever-controle.ts";
 import { contasPostgres } from "../src/store/contas.ts";
 import { guardarSenha, senhaConfere } from "../src/conta/senha.ts";
@@ -21,6 +21,20 @@ test("VC-50: o teto vem em dólares, com ponto; sem nada escrito, é US$ 1", () 
 test("VC-51: teto vazio, com vírgula, zero, negativo, gigante ou que não é número é erro (nunca 'sem teto')", () => {
   for (const t of ["", " ", "1,50", "0", "0.00", "-1", "Infinity", "NaN", "abc", "1e3", "100.01", "1000", "US$ 1"]) {
     assert.throws(() => lerTetoMicro(t), /TETO_DIARIO_USD/, JSON.stringify(t));
+  }
+});
+
+test("VC-60: sem PUBLICADO → só o próprio computador, cookie sem Secure, endereço do socket", () => {
+  assert.deepEqual(lerPublicacao({}), { host: "127.0.0.1", cookieSeguro: false, endereco: "socket" });
+});
+
+test("VC-60: PUBLICADO=sim → aceita acesso de fora, cookie Secure, endereço do CF-Connecting-IP", () => {
+  assert.deepEqual(lerPublicacao({ PUBLICADO: "sim" }), { host: "0.0.0.0", cookieSeguro: true, endereco: "cloudflare" });
+});
+
+test("VC-60: qualquer outro valor em PUBLICADO é erro que explica (falha fechado)", () => {
+  for (const v of ["SIM", "Sim", "true", "1", "", " sim", "sim ", "nao", "talvez"]) {
+    assert.throws(() => lerPublicacao({ PUBLICADO: v }), /PUBLICADO.*sim/, JSON.stringify(v));
   }
 });
 
@@ -92,8 +106,9 @@ test("VC-49 [postgres]: o comando de verdade lista, troca a senha e apaga; e-mai
   const pool = await bancoDeTeste("comando_contas");
   if (!pool) return t.skip("sem banco: suba com `docker compose up -d`");
   const contas = contasPostgres(pool);
-  const conta = (await contas.criar("Ana", "ana@x.com", await guardarSenha("senha-antiga")))!;
-  await contas.abrirEntrada(conta.id, "i", Date.now() + 60_000);
+  const guardada = await guardarSenha("senha-antiga");
+  const conta = (await contas.criar("Ana", "ana@x.com", guardada))!;
+  await contas.abrirEntrada(conta.id, "i", Date.now() + 60_000, guardada);
   const DATABASE_URL = `${URL_TESTE}?options=${encodeURIComponent("-c search_path=comando_contas")}`;
   assert.match(ligar({ DATABASE_URL }, "contas").saida, /ana@x\.com\s+Ana\s+0 entrevistas/);
   const troca = ligar({ DATABASE_URL }, "contas", ["nova-senha", "ana@x.com"]);

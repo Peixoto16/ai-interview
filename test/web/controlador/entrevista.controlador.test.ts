@@ -362,11 +362,12 @@ test("VC-53: quem já entrou vai direto, e o nome fica na tela", async () => {
   assert.deepEqual([m.loja.ler().tela, m.loja.ler().nomeDaConta], ["vagas", "Ana"]);
 });
 
-test("VC-53: servidor fora ou resposta estranha ao perguntar quem é → tela da conta com aviso", async () => {
+// Etapa C (5.2, aprovado no plano): antes ia para a tela da conta, o que parecia logout.
+test("VC-53: servidor fora ou resposta estranha ao perguntar quem é → fica no carregando com aviso (não parece logout)", async () => {
   for (const r of [{ status: 0, corpo: null }, { status: 503, corpo: {} }, { status: 200, corpo: { nome: 5 } }]) {
     const m = montar({ quemE: [r] });
     await m.ct.iniciar("", null, false);
-    assert.equal(m.loja.ler().tela, "conta");
+    assert.equal(m.loja.ler().tela, "carregando");
     assert.ok(m.loja.ler().erro);
   }
 });
@@ -451,4 +452,39 @@ test("VC-53: a resposta já tinha chegado antes do login → pergunta nova com a
   await m.ct.continuar();
   const e = m.loja.ler();
   assert.deepEqual([e.tela, e.pergunta, e.rascunho, e.erro], ["entrevista", "Q2", "", MENSAGEM_JA_CHEGOU]);
+});
+
+// ---- Etapa C, menores da revisão da etapa A ----
+
+test("VC-53 (5.2): ao abrir, sem rede ou servidor fora não parece logout: fica no carregando com o aviso, e 'tentar de novo' segue", async () => {
+  for (const falha of [{ status: 0, corpo: null }, { status: 503, corpo: { erro: "serviço indisponível, tente de novo" } }]) {
+    const m = montar({ quemE: [falha, DENTRO], ver: [{ status: 200, corpo: { encerrada: false, pergunta: "Q3" } }] });
+    await m.ct.iniciar(`#sessao=${ID}`, null, false);
+    const e = m.loja.ler();
+    assert.deepEqual([e.tela, e.sessionId, e.nomeDaConta], ["carregando", ID, null], JSON.stringify(falha));
+    assert.ok(e.erro);
+    await m.ct.tentarDeNovo();
+    assert.deepEqual([m.loja.ler().tela, m.loja.ler().pergunta, m.loja.ler().nomeDaConta, m.loja.ler().erro], ["entrevista", "Q3", "Ana", null]);
+  }
+});
+
+test("VC-53 (5.2): 'tentar de novo' com 401 pede o login normalmente", async () => {
+  const m = montar({ quemE: [{ status: 0, corpo: null }, FORA] });
+  await m.ct.iniciar("", null, false);
+  await m.ct.tentarDeNovo();
+  assert.equal(m.loja.ler().tela, "conta");
+});
+
+test("VC-53 (5.3): a lista de vagas que chega depois do sair não muda a tela", async () => {
+  let soltar: (r: R) => void = () => {};
+  const pendente = new Promise<R>((ok) => (soltar = ok));
+  const m = montar({ listarVagas: [{ status: 200, corpo: VAGAS }] });
+  await m.ct.iniciar("", null, false); // dentro, na lista
+  const a = apiFalsa({});
+  const ct = criarControlador({ api: { ...a.api, listarVagas: () => pendente }, loja: m.loja, navegador: navegadorFalso().navegador });
+  const nova = ct.novaEntrevista();
+  m.loja.mudar({ tela: "conta", nomeDaConta: null }); // o "Sair" terminou antes da lista chegar
+  soltar({ status: 200, corpo: VAGAS });
+  await nova;
+  assert.equal(m.loja.ler().tela, "conta");
 });

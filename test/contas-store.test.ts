@@ -6,6 +6,10 @@ import { contasNaMemoria, contasPostgres } from "../src/store/contas.ts";
 import type { Contas } from "../src/store/contas.ts";
 import { BancoIndisponivel } from "../src/store/sessoes.ts";
 import { bancoDeTeste, fecharBancos } from "./apoio-banco.ts";
+import { storePostgres } from "../src/store/postgres.ts";
+import { comecarSessao } from "../src/loop/passo.ts";
+import { DEFAULT_CONFIG } from "../src/harness/config.ts";
+import { vaga } from "./apoio.ts";
 
 after(fecharBancos);
 const SEM_BANCO = "sem banco: suba com `docker compose up -d`";
@@ -35,13 +39,25 @@ for (const [nome, abrir] of lugares) {
     assert.equal(await c.porEmail("bia@x.com"), undefined);
   });
 
+  test(`VC-56 [${nome}]: sem a senha conferida (ou com ela vazia), a entrada não é gravada`, async (t) => {
+    const c = await abrir(Date.now);
+    if (!c) return t.skip(SEM_BANCO);
+    const ana = (await c.criar("Ana", "ana@x.com", "h"))!;
+    const semSenha = c.abrirEntrada as (id: number, i: string, v: number, s?: string) => Promise<boolean>;
+    assert.equal(await semSenha(ana.id, "i1", 9000), false);
+    assert.equal(await c.abrirEntrada(ana.id, "i2", 9000, ""), false);
+    assert.equal(await c.contaDaEntrada("i1"), undefined);
+    assert.equal(await c.contaDaEntrada("i2"), undefined);
+    assert.equal(await c.abrirEntrada(ana.id, "i3", 9000, "h"), true);
+  });
+
   test(`VC-56 [${nome}]: a entrada vale até vencer ou ser fechada`, async (t) => {
     let agora = 1000;
     const c = await abrir(() => agora);
     if (!c) return t.skip(SEM_BANCO);
     const ana = (await c.criar("Ana", "ana@x.com", "h"))!;
-    await c.abrirEntrada(ana.id, "i1", 2000);
-    await c.abrirEntrada(ana.id, "i2", 9000);
+    await c.abrirEntrada(ana.id, "i1", 2000, "h");
+    await c.abrirEntrada(ana.id, "i2", 9000, "h");
     assert.deepEqual(await c.contaDaEntrada("i1"), ana);
     assert.equal(await c.contaDaEntrada("nada"), undefined);
     agora = 2000;
@@ -132,8 +148,8 @@ test("VC-49 [postgres]: o dono lista, troca a senha (e derruba as entradas) e ap
   await comEntrevista(p, "00000000-0000-4000-8000-000000000001", ana.id);
   await comEntrevista(p, "00000000-0000-4000-8000-000000000002", bia.id);
   await comEntrevista(p, "00000000-0000-4000-8000-000000000003", null);
-  await c.abrirEntrada(ana.id, "ia", 9000);
-  await c.abrirEntrada(bia.id, "ib", 9000);
+  await c.abrirEntrada(ana.id, "ia", 9000, "h");
+  await c.abrirEntrada(bia.id, "ib", 9000, "h");
   assert.deepEqual(await c.listar(), [
     { nome: "Bia", email: "bia@x.com", criadaEm: 1000, entrevistas: 1 },
     { nome: "Ana", email: "ana@x.com", criadaEm: 1000, entrevistas: 1 },
@@ -158,4 +174,22 @@ test("VC-38 [postgres]: banco fora vira BancoIndisponivel, em todas as operaçõ
     await assert.rejects(f(), BancoIndisponivel);
   }
   await p.end();
+});
+
+test("VC-49 [postgres] (5.6): apagar a conta no instante em que ela começa uma entrevista não deixa sessão sem dona", async (t) => {
+  const p = await banco();
+  if (!p) return t.skip(SEM_BANCO);
+  const c = contasPostgres(p);
+  const store = storePostgres(p);
+  const sessao = comecarSessao(vaga, DEFAULT_CONFIG, "fake");
+  // A ordem ruim: a vez já foi contada, a conta some, e só então a sessão é gravada.
+  const ana = (await c.criar("Ana", "ana@x.com", "h"))!;
+  assert.equal(await c.apagar("ana@x.com"), true);
+  await assert.rejects(store.criar("backend", sessao, ana.id), BancoIndisponivel);
+  // A ordem boa: a sessão nasce e depois a conta é apagada, levando a sessão junto.
+  const bia = (await c.criar("Bia", "bia@x.com", "h"))!;
+  await store.criar("backend", sessao, bia.id);
+  assert.equal(await c.apagar("bia@x.com"), true);
+  const orfas = await p.query("SELECT count(*)::int AS n FROM sessoes s WHERE NOT EXISTS (SELECT 1 FROM contas c WHERE c.id = s.conta_id)");
+  assert.equal(orfas.rows[0].n, 0);
 });

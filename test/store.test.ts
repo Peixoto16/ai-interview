@@ -25,6 +25,8 @@ async function noBanco(op?: Opcoes) {
   const pool = await bancoDeTeste("contrato_store");
   if (!pool) return undefined;
   await pool.query("TRUNCATE sessoes");
+  // A conta 7 que o teste do VC-55 usa precisa existir: a sessão exige uma conta de verdade (5.6).
+  await pool.query("INSERT INTO contas (id, nome, email, senha, criada_em) OVERRIDING SYSTEM VALUE VALUES (7, 'Conta 7', 'conta7@x.com', 'h', 0) ON CONFLICT DO NOTHING");
   return storePostgres(pool, op);
 }
 

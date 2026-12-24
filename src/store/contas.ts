@@ -14,8 +14,9 @@ export interface Conta {
 export interface Contas {
   criar(nome: string, email: string, senhaGuardada: string): Promise<Conta | null>; // null = o e-mail já tem conta
   porEmail(email: string): Promise<(Conta & { senhaGuardada: string }) | undefined>;
-  // Com `senhaConferida`, só grava se ela ainda for a senha da conta. false = não gravou.
-  abrirEntrada(contaId: number, impressao: string, venceEm: number, senhaConferida?: string): Promise<boolean>;
+  // Só grava se `senhaConferida` (o hash que acabou de ser conferido) ainda for a senha da conta: uma troca de
+  // senha no meio derruba a entrada. Obrigatória: sem ela, não grava. false = não gravou.
+  abrirEntrada(contaId: number, impressao: string, venceEm: number, senhaConferida: string): Promise<boolean>;
   contaDaEntrada(impressao: string): Promise<Conta | undefined>; // vencida ou fechada = undefined
   fecharEntrada(impressao: string): Promise<void>;
   usarVez(contaId: number, dia: string, limite: number): Promise<boolean>; // false = já usou todas de hoje
@@ -55,7 +56,7 @@ export function contasNaMemoria(op: { agora?: () => number } = {}): Contas {
     porEmail: async (email) => porEmail.get(email),
     async abrirEntrada(contaId, impressao, venceEm, senhaConferida) {
       const conta = porId.get(contaId);
-      if (!conta || (senhaConferida !== undefined && porEmail.get(conta.email)?.senhaGuardada !== senhaConferida)) return false;
+      if (!conta || typeof senhaConferida !== "string" || senhaConferida === "" || porEmail.get(conta.email)?.senhaGuardada !== senhaConferida) return false;
       entradas.set(impressao, { contaId, venceEm });
       return true;
     },
@@ -112,10 +113,11 @@ export function contasPostgres(pool: Pool, op: { agora?: () => number } = {}): C
     // FOR SHARE segura a linha da conta: ou a entrada é gravada antes da troca de senha (que a apaga), ou
     // espera a troca terminar, vê a senha nova e não grava.
     async abrirEntrada(contaId, impressao, venceEm, senhaConferida) {
+      if (typeof senhaConferida !== "string" || senhaConferida === "") return false;
       const r = await consultar(
         `INSERT INTO entradas (impressao, conta_id, vence_em)
-         SELECT $1, id, $3 FROM contas WHERE id = $2 AND ($4::text IS NULL OR senha = $4) FOR SHARE`,
-        [impressao, contaId, venceEm, senhaConferida ?? null],
+         SELECT $1, id, $3 FROM contas WHERE id = $2 AND senha = $4 FOR SHARE`,
+        [impressao, contaId, venceEm, senhaConferida],
       );
       return r.rowCount === 1;
     },

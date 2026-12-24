@@ -55,7 +55,14 @@ CREATE TABLE IF NOT EXISTS entradas (
   conta_id integer NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
   vence_em bigint NOT NULL
 );
-ALTER TABLE sessoes ADD COLUMN IF NOT EXISTS conta_id integer;`;
+ALTER TABLE sessoes ADD COLUMN IF NOT EXISTS conta_id integer;
+-- Etapa C (5.6): a sessão precisa de uma conta que exista. Sem isto, apagar a conta no instante em que ela
+-- começa uma entrevista deixava a sessão sem dona por 30 dias. NOT VALID: as linhas antigas não são conferidas.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sessoes_conta_fk' AND conrelid = 'sessoes'::regclass) THEN
+    ALTER TABLE sessoes ADD CONSTRAINT sessoes_conta_fk FOREIGN KEY (conta_id) REFERENCES contas(id) ON DELETE CASCADE NOT VALID;
+  END IF;
+END $$;`;
 
 // VC-37: sem uso há mais de 30 dias, a sessão sai do banco de vez.
 export const RETENCAO_MS = 30 * 24 * 60 * 60_000;
@@ -83,6 +90,24 @@ export function criarPool(connectionString: string, op: { consultaMs?: number; o
   // sumiu), mas fica uma linha no log (VC-39: só nome e código) para o dono saber.
   pool.on("error", (e) => op.registrar?.(eventoDeErro("pool", e)));
   return pool;
+}
+
+// Revisão da etapa C: quando o Render acorda, o Neon (que dorme depois de 5 min) também está acordando. Ligar
+// tenta até 3 vezes, esperando um pouco entre elas; desistiu, lança o último erro (quem chama mostra o código).
+export async function prepararComInsistencia(
+  preparar: () => Promise<void>,
+  op: { esperasMs?: number[]; aoEsperar?: (tentativa: number) => void } = {},
+): Promise<void> {
+  const esperas = op.esperasMs ?? [2_000, 4_000];
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      return await preparar();
+    } catch (e) {
+      if (tentativa >= esperas.length) throw e;
+      op.aoEsperar?.(tentativa + 1);
+      await new Promise((ok) => setTimeout(ok, esperas[tentativa]));
+    }
+  }
 }
 
 export async function prepararBanco(pool: Pool): Promise<void> {

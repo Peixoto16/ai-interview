@@ -95,6 +95,11 @@ Fonte da verdade para o comportamento da entrevista. Critérios em EARS; cada um
 - VC-57 SE houver 10 senhas erradas para um e-mail em 15 minutos, ENTÃO o sistema DEVE recusar novas tentativas até o prazo passar. E-mail inexistente e senha errada DEVEM dar a mesma mensagem.
 - VC-58 Cada conta PODE começar no máximo 3 entrevistas por dia (America/Sao_Paulo), contadas em uma operação só. SE a sessão não puder ser criada, ENTÃO a vez DEVE voltar.
 
+### Ao subir para a web, etapa C: publicar
+- VC-60 Sem `PUBLICADO=sim`, o servidor DEVE escutar só em 127.0.0.1. Com `PUBLICADO=sim`, DEVE escutar em 0.0.0.0, marcar o cookie como `Secure` e ler o endereço da pessoa só do cabeçalho `CF-Connecting-IP`. Outro valor em `PUBLICADO`: o servidor NÃO DEVE ligar.
+- VC-61 Cada endereço PODE criar no máximo 5 contas por hora e tentar entrar no máximo 20 vezes em 15 minutos; acima disso, 429 "muitas tentativas, espere alguns minutos", sem ler o corpo e sem chamar a API. O endereço NÃO DEVE aparecer no log nem ser guardado.
+- VC-62 SE o banco não responder na partida, ENTÃO a mensagem DEVE trazer o código do erro e NÃO DEVE mostrar o endereço do banco.
+
 ### Qualidade da entrevista
 - VC-59 O sistema NÃO DEVE aceitar o 3º aprofundamento verificado seguido. QUANDO a pergunta da IA for verificada como aprofundamento (VC-07) e as 2 últimas perguntas respondidas também tiverem sido, ENTÃO o sistema DEVE usar a próxima pergunta de troca de assunto da vaga ainda não usada (todas usadas: a pergunta de reserva) e registrar a troca. A pergunta de troca NÃO conta como aprofundamento, NÃO é plano B e NÃO encerra. Sessão gravada sem perguntas de troca segue a regra antiga, para o replay (VC-11) continuar batendo.
 

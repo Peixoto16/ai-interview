@@ -2,7 +2,7 @@
 // As peças têm os seus testes; este confere que elas foram ligadas. Claude de mentira, neste computador.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resposta } from "./apoio.ts";
@@ -52,7 +52,42 @@ test("VC-51/VC-52: no servidor ligado, 9 respostas juntas → no máximo 5 no Cl
   }
   const r = await Promise.all(entrevistas.map((e) => post(`/sessoes/${e.id}/respostas`, { resposta: resposta(0) }, e.cookie)));
   assert.deepEqual(r.map((x) => x.status), Array(9).fill(200), "o Claude falhou, e o plano B seguiu a entrevista");
+  assert.match(saida, /escutando em 127\.0\.0\.1:/, "sem PUBLICADO, só o próprio computador (VC-60)");
   assert.equal(total, 9);
   assert.equal(pico, 5);
   assert.equal(saida.split("\n").filter((l) => l.includes('"evento":"gasto"')).length, 9);
+
+  // VC-60/VC-61: o limite está ligado e, sem PUBLICADO, um CF-Connecting-IP inventado não abre balde novo.
+  const contaCom = (ip: string) =>
+    fetch(`http://127.0.0.1:${porta}/contas`, { method: "POST", headers: { "cf-connecting-ip": ip }, body: "{}" }).then((x) => x.status);
+  assert.deepEqual([await contaCom("203.0.113.1"), await contaCom("203.0.113.2"), await contaCom("203.0.113.3")], [400, 400, 429]);
+});
+
+test("VC-60: PUBLICADO com valor torto → o servidor não liga (código 1) e diz como escrever", () => {
+  const env = { ...process.env, ANTHROPIC_API_KEY: "falsa", ANTHROPIC_BASE_URL: "http://127.0.0.1:9", PUBLICADO: "talvez", PORT: "0" };
+  delete (env as NodeJS.ProcessEnv).DATABASE_URL;
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/cli/servidor.ts"], { env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /PUBLICADO.*sim/);
+  assert.doesNotMatch(r.stdout, /Servidor no ar/);
+});
+
+test("VC-62: banco que não responde na partida → código 1, a frase traz o código do erro e não traz o endereço nem a senha", () => {
+  const env = { ...process.env, ANTHROPIC_API_KEY: "falsa", ANTHROPIC_BASE_URL: "http://127.0.0.1:9", PORT: "0",
+    DATABASE_URL: "postgres://dono:senha-secreta-123@127.0.0.1:9/banco_x" };
+  delete (env as NodeJS.ProcessEnv).PUBLICADO;
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/cli/servidor.ts"], { env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /Não deu para falar com o banco \(código ECONNREFUSED\)/);
+  assert.match(r.stderr, /DATABASE_URL/);
+  assert.doesNotMatch(r.stdout + r.stderr, /senha-secreta|banco_x|dono:|127\.0\.0\.1:9/);
+});
+
+test("Revisão (I1): publicado sem DATABASE_URL → não liga (na memória, o gasto do dia zeraria a cada vez que o Render dorme)", () => {
+  const env = { ...process.env, ANTHROPIC_API_KEY: "falsa", ANTHROPIC_BASE_URL: "http://127.0.0.1:9", PUBLICADO: "sim", PORT: "0" };
+  delete (env as NodeJS.ProcessEnv).DATABASE_URL;
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "src/cli/servidor.ts"], { env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /PUBLICADO=sim precisa de DATABASE_URL/);
+  assert.doesNotMatch(r.stdout, /Servidor no ar/);
 });

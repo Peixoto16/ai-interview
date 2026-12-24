@@ -63,7 +63,9 @@ export function criarControlador({ api, loja, navegador }) {
   }
 
   async function carregarVagas() {
+    const dentroAntes = ler().nomeDaConta !== null;
     const r = await api.listarVagas();
+    if (dentroAntes && ler().nomeDaConta === null) return; // saiu enquanto a lista vinha: não reabre a lista (5.3)
     if (r.status !== 200) return mudar({ tela: "vagas", erro: mensagemDeErro(r.status, r.corpo) });
     try {
       mudar({ tela: "vagas", vagas: lerVagas(r.corpo) }); // mantém um aviso que já estava (ex.: sessão vencida)
@@ -238,16 +240,25 @@ export function criarControlador({ api, loja, navegador }) {
   async function iniciar(hash, temaSalvo, sistemaEscuro) {
     mudar({ tema: temaInicial(temaSalvo, sistemaEscuro) });
     mudar({ sessionId: lerSessaoDoHash(hash) });
+    await tentarDeNovo();
+  }
+
+  /**
+   * Pergunta ao servidor quem está dentro. Só o 401 manda para o login: sem rede ou servidor fora, a pessoa
+   * pode muito bem estar dentro, então fica no "carregando" com o aviso e o botão de tentar de novo.
+   */
+  async function tentarDeNovo() {
+    mudar({ tela: "carregando", erro: null });
     const r = await api.quemE();
     if (r.status === 401) return pedirEntrada();
-    if (r.status !== 200) return mudar({ tela: "conta", erro: mensagemDeErro(r.status, r.corpo) });
+    if (r.status !== 200) return mudar({ erro: mensagemDeErro(r.status, r.corpo) });
     try {
       mudar({ nomeDaConta: lerConta(r.corpo).nome });
     } catch {
-      return mudar({ tela: "conta", erro: MENSAGEM_RESPOSTA_ESTRANHA });
+      return mudar({ erro: MENSAGEM_RESPOSTA_ESTRANHA });
     }
     await continuar();
   }
 
-  return { iniciar, continuar, carregarVagas, comecar, editar, enviar, ver, novaEntrevista, trocarTema };
+  return { iniciar, continuar, carregarVagas, comecar, editar, enviar, ver, novaEntrevista, trocarTema, tentarDeNovo };
 }

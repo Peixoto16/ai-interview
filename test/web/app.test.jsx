@@ -19,6 +19,7 @@ function montar(mudancas = {}) {
     comecar: vi.fn(),
     enviar: vi.fn(),
     novaEntrevista: vi.fn(),
+    tentarDeNovo: vi.fn(),
     editar: vi.fn((texto) => loja.mudar({ rascunho: texto })),
     trocarTema: vi.fn(() => loja.mudar({ tema: loja.ler().tema === "claro" ? "escuro" : "claro" })),
   };
@@ -118,4 +119,12 @@ test("VC-53: entrar e sair passam pelo controlador da conta; sair também deslig
   fireEvent.click(screen.getByRole("button", { name: "Sair" }));
   expect(conta.sair).toHaveBeenCalledTimes(1);
   expect(voz.desligar).toHaveBeenCalledTimes(1);
+});
+
+test("VC-53 (5.2): carregando com aviso (sem rede ao abrir) mostra o aviso e o botão de tentar de novo, não o login", () => {
+  const { controlador } = montar({ tela: "carregando", erro: "Sem conexão com o servidor. Tente de novo." });
+  expect(screen.getByText("Sem conexão com o servidor. Tente de novo.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Entrar" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  expect(controlador.tentarDeNovo).toHaveBeenCalledTimes(1);
 });

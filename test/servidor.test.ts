@@ -110,3 +110,136 @@ test("VC-56: o cookie do pedido chega na API, e o da resposta sai como Set-Cooki
     await s.fechar();
   }
 });
+
+// ---- Etapa C (VC-61): limite por endereço na porta da rua ----
+type OpServidor = NonNullable<Parameters<typeof criarServidor>[1]>;
+async function subirCom(op: OpServidor) {
+  let chamadas = 0;
+  const linhas: Record<string, unknown>[] = [];
+  const srv = criarServidor(async () => {
+    chamadas++;
+    return { status: 200, corpo: {} };
+  }, { registrar: (l) => void linhas.push(l), ...op });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  const post = async (caminho: string, headers: Record<string, string> = {}) => {
+    const r = await fetch(`${url}${caminho}`, { method: "POST", headers, body: "{}" });
+    return { status: r.status, corpo: await r.json() };
+  };
+  return { url, post, chamadas: () => chamadas, linhas, fechar: () => new Promise<void>((r) => srv.close(() => r())) };
+}
+const MUITAS = { status: 429, corpo: { erro: "muitas tentativas, espere alguns minutos" } };
+
+test("VC-61: 5 contas por hora por endereço; a 6ª é 429 sem chamar a API; depois de 1 h, passa de novo", async () => {
+  let agora = 0;
+  const s = await subirCom({ agora: () => agora });
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await s.post("/contas")).status, 200, `conta ${i + 1}`);
+    assert.deepEqual(await s.post("/contas"), MUITAS);
+    assert.equal(s.chamadas(), 5, "o 429 não chega na API");
+    agora = 60 * 60_000;
+    assert.equal((await s.post("/contas")).status, 200);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: entrar, 20 em 15 min; a 21ª é 429; criar contas não gasta a vez de entrar (baldes separados)", async () => {
+  let agora = 0;
+  const s = await subirCom({ agora: () => agora });
+  try {
+    for (let i = 0; i < 5; i++) await s.post("/contas");
+    assert.deepEqual(await s.post("/contas"), MUITAS);
+    for (let i = 0; i < 20; i++) assert.equal((await s.post("/entrar")).status, 200, `entrada ${i + 1}`);
+    assert.deepEqual(await s.post("/entrar"), MUITAS);
+    assert.equal((await s.post("/sessoes")).status, 200, "o resto da API não tem esse limite");
+    agora = 15 * 60_000;
+    assert.equal((await s.post("/entrar")).status, 200);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: publicado, vale o CF-Connecting-IP: X-Forwarded-For trocado a cada pedido não escapa, e outro endereço não é afetado", async () => {
+  const s = await subirCom({ endereco: "cloudflare" });
+  try {
+    for (let i = 0; i < 5; i++) await s.post("/contas", { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": `10.0.0.${i}` });
+    assert.deepEqual(await s.post("/contas", { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "10.0.0.99" }), MUITAS);
+    assert.equal((await s.post("/contas", { "cf-connecting-ip": "198.51.100.1" })).status, 200);
+    assert.doesNotMatch(JSON.stringify(s.linhas), /203\.0\.113|198\.51\.100|10\.0\.0/, "o endereço não vai para o log");
+    assert.ok(s.linhas.every((l) => !("semEndereco" in l)), "com o cabeçalho, nada de aviso");
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: publicado, sem CF-Connecting-IP todos caem num balde só, e o log avisa (semEndereco)", async () => {
+  const s = await subirCom({ endereco: "cloudflare" });
+  try {
+    for (let i = 0; i < 5; i++) await s.post("/contas", { "x-forwarded-for": `10.0.0.${i}` });
+    assert.deepEqual(await s.post("/contas", { "x-forwarded-for": "10.0.0.50" }), MUITAS);
+    assert.ok(s.linhas.length >= 6 && s.linhas.every((l) => l.semEndereco === true));
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: no computador (sem PUBLICADO), vale o endereço da conexão: cabeçalhos inventados não escapam", async () => {
+  const s = await subirCom({});
+  try {
+    for (let i = 0; i < 5; i++) await s.post("/contas", { "cf-connecting-ip": `203.0.113.${i}`, "x-forwarded-for": `10.0.0.${i}` });
+    assert.deepEqual(await s.post("/contas", { "cf-connecting-ip": "203.0.113.200" }), MUITAS);
+    assert.ok(s.linhas.every((l) => !("semEndereco" in l)));
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: o 429 sai antes de ler o corpo: um corpo enorme recebe 429, não 413, e a API não é chamada", async () => {
+  const s = await subirCom({});
+  try {
+    for (let i = 0; i < 20; i++) await s.post("/entrar");
+    const antes = s.chamadas();
+    const r = await fetch(`${s.url}/entrar`, { method: "POST", body: "x".repeat(100_000) });
+    assert.deepEqual([r.status, await r.json()], [MUITAS.status, MUITAS.corpo]);
+    assert.equal(s.chamadas(), antes);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("VC-61: caminhos hostis (/constructor, /__proto__, /toString) seguem para a API, sem derrubar o servidor", async () => {
+  const s = await subirCom({});
+  try {
+    for (const c of ["/constructor", "/__proto__", "/toString", "/hasOwnProperty"]) assert.equal((await s.post(c)).status, 200, c);
+    assert.equal(s.chamadas(), 4);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("Revisão (I2): publicado, o aviso semEndereco só sai no cadastro e na entrada (a checagem de saúde do Render chega sem o cabeçalho)", async () => {
+  const s = await subirCom({ endereco: "cloudflare" });
+  try {
+    await fetch(`${s.url}/vagas`);
+    await s.post("/sessoes");
+    await s.post("/entrar");
+    const [vagas, sessoes, entrar] = s.linhas;
+    assert.deepEqual([vagas.caminho, "semEndereco" in vagas], ["/vagas", false]);
+    assert.deepEqual([sessoes.caminho, "semEndereco" in sessoes], ["/sessoes", false]);
+    assert.deepEqual([entrar.caminho, entrar.semEndereco], ["/entrar", true]);
+  } finally {
+    await s.fechar();
+  }
+});
+
+test("Revisão (I3): publicado, IPv6 da mesma casa (o mesmo /64) cai no mesmo balde, mesmo trocando o fim do endereço", async () => {
+  const s = await subirCom({ endereco: "cloudflare" });
+  try {
+    for (let i = 1; i <= 5; i++) await s.post("/contas", { "cf-connecting-ip": `2001:db8:1:2::${i.toString(16)}` });
+    assert.deepEqual(await s.post("/contas", { "cf-connecting-ip": "2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd" }), MUITAS);
+    assert.equal((await s.post("/contas", { "cf-connecting-ip": "2001:db8:1:3::1" })).status, 200, "outra casa (outro /64)");
+  } finally {
+    await s.fechar();
+  }
+});

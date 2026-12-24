@@ -8,13 +8,14 @@ import { VagasTela } from "./telas/vagas.tela.jsx";
 import { EntrevistaTela } from "./telas/entrevista.tela.jsx";
 import { AvaliandoTela } from "./telas/avaliando.tela.jsx";
 import { ResultadoTela } from "./telas/resultado.tela.jsx";
+import { Aviso } from "./componentes/aviso.jsx";
 
 /**
  * @param {{
  *   loja: { ler(): import("./estado/loja.js").Estado, assinar(fn: () => void): () => void },
  *   controlador: {
  *     comecar(id: string): unknown, continuar(): unknown, editar(texto: string): void, enviar(): unknown,
- *     novaEntrevista(): unknown, trocarTema(): void,
+ *     novaEntrevista(): unknown, trocarTema(): void, tentarDeNovo(): unknown,
  *   },
  *   conta: {
  *     entrar(dados: { email: string, senha: string }): unknown, criarConta(dados: { nome: string, email: string, senha: string }): unknown,
@@ -83,6 +84,17 @@ export function App({ loja, controlador, conta, voz }) {
   if (estado.tela === "avaliando") return <AvaliandoTela estado={estado} aoTrocarTema={aoTrocarTema} />;
   if (estado.tela === "resultado") {
     return <ResultadoTela estado={estado} aoNova={() => void controlador.novaEntrevista()} aoTrocarTema={aoTrocarTema} aoSair={aoSair} />;
+  }
+  // Sem rede ao abrir: o aviso e o botão de tentar de novo, em vez de parecer que a pessoa saiu (5.2).
+  if (estado.erro) {
+    return (
+      <main className="pagina">
+        <Aviso texto={estado.erro} />
+        <button type="button" className="botao" onClick={() => void controlador.tentarDeNovo()}>
+          Tentar de novo
+        </button>
+      </main>
+    );
   }
   return <p className="carregando">Carregando…</p>;
 }

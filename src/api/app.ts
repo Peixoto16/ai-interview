@@ -27,6 +27,7 @@ export interface DepsDaApi extends DepsDoServico {
   // Onde registrar erro interno (só no servidor; o candidato nunca vê). Padrão: com log ligado, um
   // evento de erro (só nome e código, VC-39); sem log, console.error.
   aoErro?: (e: unknown) => void;
+  cookieSeguro?: boolean; // publicado com HTTPS (VC-60); padrão: não
 }
 
 export function criarApi(deps: DepsDaApi): (p: Pedido) => Promise<Resposta> {
@@ -34,5 +35,5 @@ export function criarApi(deps: DepsDaApi): (p: Pedido) => Promise<Resposta> {
   const registrar = deps.registrar;
   const aoErro = deps.aoErro ?? (registrar ? (e: unknown) => registrar(eventoDeErro("api", e)) : (e: unknown) => console.error(e));
   const contas = criarServicoDeConta({ contas: deps.contas, registrar, agora: deps.agora });
-  return criarRouter(criarControllerDeSessoes(servico, contas), criarControllerDeContas(contas), aoErro);
+  return criarRouter(criarControllerDeSessoes(servico, contas), criarControllerDeContas(contas, deps.cookieSeguro ?? false), aoErro);
 }

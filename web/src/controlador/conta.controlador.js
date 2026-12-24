@@ -30,11 +30,16 @@ export function criarControladorDaConta({ api, loja, navegador, continuar }) {
     const r = await pedir();
     if (r.status !== 200 && r.status !== 201) return mudar({ enviando: false, erro: mensagemDeErro(r.status, r.corpo) });
     try {
-      mudar({ nomeDaConta: lerConta(r.corpo).nome, enviando: false, erro: null });
+      mudar({ nomeDaConta: lerConta(r.corpo).nome, erro: null });
     } catch {
       return mudar({ enviando: false, erro: MENSAGEM_RESPOSTA_ESTRANHA });
     }
-    await continuar();
+    // O botão só volta quando a tela já trocou: um 2º clique no meio mandaria outro cadastro.
+    try {
+      await continuar();
+    } finally {
+      mudar({ enviando: false });
+    }
   }
 
   /** @param {{ email: string, senha: string }} dados */

@@ -83,6 +83,31 @@ npm.cmd run gastos                             # o gasto de hoje contra o teto, 
 - **Sem banco:** as contas também ficam na memória e somem quando o servidor desliga.
 - **Coloque também um limite mensal no painel da Anthropic.** Ele é a última trava: uma chamada que passa do prazo é repetida sozinha, e a primeira tentativa pode ser cobrada sem o nosso teto ver. `npm run entrevista`, `calibrar` e `probe` também não passam pelo teto.
 
+### Publicar (Render + Neon, plano grátis)
+
+O site vai para a internet com uma chave só: `PUBLICADO=sim`. Ela abre a porta para fora, põe `Secure` no cookie (só viaja em HTTPS) e passa a ler o endereço da pessoa do cabeçalho `CF-Connecting-IP`. Sem ela, o servidor só atende o próprio computador. Cadastro e entrada têm limite por endereço (5 contas por hora, 20 entradas a cada 15 min). Publicado, o servidor não liga sem `DATABASE_URL` (na memória, o teto do dia zeraria cada vez que o site dorme). Detalhes e o que se perde no plano grátis: [ADR 0011](docs/adr/0011-hospedagem-render-neon.md).
+
+1. **Neon** (o banco): crie a conta e um projeto na região AWS US East (N. Virginia). Copie a *connection string* (ela termina com `sslmode=require`). Não cole em lugar nenhum além do Render.
+2. **Render** (o site): entre com o GitHub, *New* → *Blueprint* → este repositório, branch `main`. O Render lê o `render.yaml` e pede os dois segredos: `ANTHROPIC_API_KEY` e `DATABASE_URL` (a do Neon).
+3. **Anthropic:** ponha um limite mensal no painel. É a última trava.
+4. **Conferir:** abra o endereço `.onrender.com`. No log do Render deve aparecer `Servidor no ar: escutando em 0.0.0.0` e nenhuma linha com `semEndereco` (o aviso só aparece no cadastro e na entrada).
+5. **Conferir que ninguém escapa do limite inventando o endereço:** do seu PC, 6 cadastros vazios, cada um com um `CF-Connecting-IP` inventado. Os 5 primeiros dão 400 (corpo vazio, nenhuma conta é criada) e o 6º tem que dar **429**. Se der 400, a Cloudflare não está reescrevendo o cabeçalho: não divulgue o site e reveja o ADR 0011.
+
+```powershell
+$site = "https://SEU-SITE.onrender.com"
+1..6 | ForEach-Object { try { (Invoke-WebRequest -Method Post -Uri "$site/contas" -Headers @{ "CF-Connecting-IP" = "203.0.113.$_" } -Body "{}" -UseBasicParsing).StatusCode } catch { $_.Exception.Response.StatusCode.value__ } }
+```
+
+Para usar `contas`, `gastos` e `entrevistas` com o banco publicado, ponha a URL do Neon só no terminal (ela vale mais que a do `.env`). Digite-a escondida: escrita direto no comando, ela ficaria salva em texto puro no histórico do PowerShell. Feche o terminal no fim.
+
+```powershell
+$s = Read-Host "URL do Neon" -AsSecureString
+$env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+npm.cmd run gastos
+```
+
+O site grátis dorme depois de 15 minutos sem acesso: o primeiro acesso demora perto de 1 minuto.
+
 ### Testar a tela sem gastar nada (PowerShell)
 
 Com uma chave falsa e a IA apontada para um endereço que não existe, toda pergunta vira a pergunta de reserva (plano B). Dá para fazer a entrevista inteira no navegador sem custo:
@@ -120,7 +145,7 @@ Erros: `400` pedido torto, `401` precisa entrar (ou e-mail e senha errados), `40
 
 Para trocar o modelo, coloque `AI_INTERVIEW_MODEL=...` no `.env` (padrão: `claude-haiku-5-5`, o mais barato). As sessões ficam em `sessoes/`, fora do git.
 
-Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **663 testes** (621 no `node --test` e 42 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
+Os testes rodam TypeScript direto no Node (`--experimental-strip-types`) com o `node:test`. Hoje são **700 testes** (656 no `node --test` e 44 de tela no Vitest), incluindo o mais importante do projeto: *uma IA mentindo em todo turno não consegue encerrar a entrevista cedo*.
 
 ## Estrutura
 
@@ -144,7 +169,8 @@ ai-interview/
 ├── src/gasto/          # preços do Claude e o orçamento do dia: reserva antes, acerto depois (etapa A)
 ├── src/store/          # onde ficam sessões, contas e gastos (memória ou Postgres, atrás de uma interface)
 ├── src/api/            # o backend, em camadas:
-│   ├── servidor.ts     #   a porta HTTP (node:http) e o limite de 16 KB
+│   ├── servidor.ts     #   a porta HTTP (node:http), o limite de 16 KB e o limite por endereço (etapa C)
+│   ├── limite-por-endereco.ts # o contador por endereço: 5 contas/hora, 20 entradas/15 min (VC-61)
 │   ├── estaticos/      #   entrega o build da tela, web/dist/ (lido na partida; o caminho pedido nunca vira caminho de disco)
 │   ├── router.ts       #   endereço → controller (a recepcionista)
 │   ├── controllers/    #   confere o formato e traduz erro em código HTTP (o garçom)
@@ -173,11 +199,13 @@ ai-interview/
 ├── evals/              # golden set (o gabarito com nota humana) e o resultado da calibração
 ├── test/               # um teste por critério da spec (nome cita o VC); test/web/ = a tela (*.test.jsx rodam no Vitest)
 ├── docs/
-│   ├── spec.md         # as regras da entrevista (VC-01 a VC-58)
+│   ├── spec.md         # as regras da entrevista (VC-01 a VC-62)
 │   ├── loop-spec.md    # como o laço com o Claude funciona (Fase 5)
-│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas, backend em Node, tela, React, probe)
+│   ├── adr/            # registros de decisão (Claude Haiku, ferramentas, backend em Node, tela, React, probe, ..., hospedagem)
 │   ├── contrato-harness.md
 │   └── ROADMAP.md      # as fases do projeto
+├── render.yaml         # como o Render monta e liga o site (sem segredo: a chave e o banco vão no painel)
+├── .node-version       # o Node da hospedagem (24, o mesmo do CI)
 └── .claude/            # regras, hook e agentes para o Claude Code trabalhar no projeto
 ```
 

@@ -40,12 +40,12 @@ export function ContaTela({ estado, aoEntrar, aoCriar, aoTrocarModo, aoTrocarTem
         {criando && (
           <label className="conta__campo" key="nome">
             <span className="conta__rotulo">Nome</span>
-            <input className="campo conta__entrada" name="nome" type="text" autoComplete="name" maxLength={NOME_MAX} required />
+            <input className="campo conta__entrada" name="nome" type="text" autoComplete="name" maxLength={NOME_MAX} required autoFocus />
           </label>
         )}
         <label className="conta__campo" key="email">
           <span className="conta__rotulo">E-mail</span>
-          <input className="campo conta__entrada" name="email" type="email" autoComplete="email" maxLength={EMAIL_MAX} required />
+          <input className="campo conta__entrada" name="email" type="email" autoComplete="email" maxLength={EMAIL_MAX} required autoFocus={!criando} />
         </label>
         <div className="conta__campo" key="senha">
           <label className="conta__rotulo" htmlFor="senha">
